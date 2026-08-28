@@ -795,6 +795,26 @@ const LPA_AREAS = {
       <div><strong style="font-size:.9rem">Pilot schedule / Programa piloto</strong><div style="font-size:.72rem;color:#64748B">N1 Quarterly · N2 Monthly · N3 Biweekly · N4 Weekly</div></div>
       <button class="btn-g" onclick="generateLpaQPilotProgram()" style="padding:7px 11px"><i class="fas fa-calendar-plus" style="margin-right:5px"></i><span>Generate current month</span></button>
     </div>
+
+    <div style="display:grid;grid-template-columns:minmax(230px,1fr) minmax(170px,.55fr);gap:10px;margin-top:14px;align-items:end">
+      <div>
+        <label style="font-size:.7rem;color:#64748B;font-weight:650">Auditor / Auditor</label>
+        <select id="lpaq-auditor-filter" class="inp" onchange="renderLpaQProgram()">
+          <option value="">— Select auditor / Selecciona auditor —</option>
+        </select>
+      </div>
+      <div>
+        <label style="font-size:.7rem;color:#64748B;font-weight:650">Status / Estatus</label>
+        <select id="lpaq-program-status-filter" class="inp" onchange="renderLpaQProgram()">
+          <option value="">All / Todos</option>
+          <option value="Programada">Scheduled / Programada</option>
+          <option value="Vencida">Overdue / Vencida</option>
+          <option value="Realizada">Completed / Realizada</option>
+          <option value="Vencida realizada">Completed Late / Vencida realizada</option>
+        </select>
+      </div>
+    </div>
+
     <div id="lpaq-program-table" style="margin-top:12px;overflow-x:auto"></div>
   </div>
 
@@ -2175,6 +2195,7 @@ function setLanguage(lang){
   if($('view-lpa-quality-form')?.style.display!=='none'){
     applyLanguage($('view-lpa-quality-form'));
     updateLpaQAuditLanguageFast();
+    if($('lpaq-auditor-filter')) populateLpaQAuditorFilter();
     if($('lang-es')&&$('lang-en')){
       $('lang-es').style.background=LANG==='es'?'#2563EB':'transparent';
       $('lang-es').style.color=LANG==='es'?'#fff':'#94A3B8';
@@ -2210,6 +2231,8 @@ function setLanguage(lang){
     calcLPA();
   }
 
+  if(typeof populateLpaQAuditorFilter==='function' && $('lpaq-auditor-filter')) populateLpaQAuditorFilter();
+  if(typeof renderLpaQProgram==='function' && $('view-lpa-quality')?.style.display!=='none') renderLpaQProgram();
   if(typeof renderLPA==='function' && LPA_DATA) renderLPA();
   if(typeof renderAcciones==='function' && Array.isArray(ACC_DATA)) renderAcciones();
   if(typeof renderElectricHistory==='function' && $('elec-history')?.style.display!=='none') renderElectricHistory();
@@ -3047,15 +3070,75 @@ async function loadLpaQDashboard(){
     $('lpaq-kpi-close').textContent=(k.onTimeClosure??0)+'%';
     $('lpaq-kpi-open').textContent=k.openNC||0;
     $('lpaq-kpi-validation').textContent=k.pendingValidation||0;
+    populateLpaQAuditorFilter();
     renderLpaQProgram(); renderLpaQNC();
     requestAnimationFrame(()=>applyLanguage($('view-lpa-quality')));
   }catch(e){toast('LPA Quality: '+e.message,'err');}
 }
+
+function populateLpaQAuditorFilter(){
+  const sel=$('lpaq-auditor-filter'); if(!sel) return;
+  const previous=sel.value;
+  const map=new Map();
+  (LPAQ_DASH.program||[]).forEach(r=>{
+    const key=String(r.auditorUsername||r.auditorNombre||'').trim();
+    if(key) map.set(key,String(r.auditorNombre||r.auditorUsername||key).trim());
+  });
+  const auditors=[...map.entries()].sort((a,b)=>a[1].localeCompare(b[1],'es'));
+  sel.innerHTML='<option value="">— '+(LANG==='en'?'Select auditor':'Selecciona auditor')+' —</option>'+
+    auditors.map(([user,name])=>`<option value="${user}">${name}</option>`).join('');
+
+  // Normal auditors default to themselves. LPA Quality admin chooses whom to review.
+  const own=String(SESSION?.user?.username||'');
+  if(previous && auditors.some(([u])=>u===previous)) sel.value=previous;
+  else if(!LPAQ_ACCESS?.qadmin && auditors.some(([u])=>u.toLowerCase()===own.toLowerCase())) sel.value=auditors.find(([u])=>u.toLowerCase()===own.toLowerCase())[0];
+}
+
 function renderLpaQProgram(){
-  const rows=LPAQ_DASH.program||[];
-  if(!rows.length){$('lpaq-program-table').innerHTML='<div style="font-size:.78rem;color:#94A3B8">No schedule records yet / Sin programa asignado.</div>';return;}
-  $('lpaq-program-table').innerHTML=`<table style="width:100%;border-collapse:collapse;min-width:860px"><thead><tr><th>Date</th><th>Area</th><th>Machine / Target</th><th>Level</th><th>Auditor</th><th>Status</th><th></th></tr></thead><tbody>`+
-  rows.map(r=>`<tr><td>${r.fechaProgramada||''}</td><td>${r.area||''}</td><td>${r.machine||'—'}</td><td>${r.nivel||''}</td><td>${r.auditorNombre||''}</td><td><span class="badge ${r.estatus==='Vencida'?'b-ing-rej':r.estatus==='Vencida realizada'?'b-media':r.estatus==='Realizada'?'b-done':'b-pend'}">${LANG==='en'?({'Programada':'Scheduled','Realizada':'Completed','Vencida':'Overdue','Vencida realizada':'Completed Late'}[r.estatus]||r.estatus):r.estatus}</span></td><td>${['Programada','Vencida'].includes(r.estatus)&&r.canStart?`<button class="btn-p" onclick="openLpaQProgramAudit('${r.id}')" style="padding:5px 8px">${LANG==='en'?'Start':'Iniciar'}</button>`:''}</td></tr>`).join('')+'</tbody></table>';
+  let rows=[...(LPAQ_DASH.program||[])];
+  const auditor=$('lpaq-auditor-filter')?.value||'';
+  const status=$('lpaq-program-status-filter')?.value||'';
+
+  if(auditor){
+    rows=rows.filter(r=>String(r.auditorUsername||r.auditorNombre||'')===auditor);
+  }else if(LPAQ_ACCESS?.qadmin){
+    $('lpaq-program-table').innerHTML='<div style="font-size:.8rem;color:#64748B;padding:18px 4px">'+
+      (LANG==='en'?'Select an auditor to display the assigned audit schedule.':'Selecciona un auditor para mostrar su programa de auditorías asignadas.')+
+      '</div>';
+    return;
+  }
+
+  if(status) rows=rows.filter(r=>String(r.estatus||'')===status);
+
+  rows.sort((a,b)=>String(a.fechaProgramada||'').localeCompare(String(b.fechaProgramada||'')));
+
+  if(!rows.length){
+    $('lpaq-program-table').innerHTML='<div style="font-size:.78rem;color:#94A3B8">'+
+      (LANG==='en'?'No audits found for this filter.':'No se encontraron auditorías para este filtro.')+
+      '</div>';
+    return;
+  }
+
+  $('lpaq-program-table').innerHTML=`<table style="width:100%;border-collapse:collapse;min-width:820px">
+    <thead><tr>
+      <th>Date</th><th>Auditor</th><th>Area</th><th>Machine</th><th>Level</th><th>Status</th><th></th>
+    </tr></thead><tbody>`+
+    rows.map(r=>{
+      const st=LANG==='en'?({'Programada':'Scheduled','Realizada':'Completed','Vencida':'Overdue','Vencida realizada':'Completed Late'}[r.estatus]||r.estatus):r.estatus;
+      const cls=r.estatus==='Vencida'?'b-ing-rej':r.estatus==='Vencida realizada'?'b-media':r.estatus==='Realizada'?'b-done':'b-pend';
+      const action=r.canStart
+        ? `<button class="btn-p" onclick="openLpaQProgramAudit('${r.id}')" style="padding:5px 9px">${LANG==='en'?'Start':'Iniciar'}</button>`
+        : `<span style="font-size:.7rem;color:#94A3B8">${LANG==='en'?'View only':'Solo consulta'}</span>`;
+      return `<tr>
+        <td>${r.fechaProgramada||''}</td>
+        <td>${r.auditorNombre||r.auditorUsername||''}</td>
+        <td>${r.area||''}</td>
+        <td>${r.machine||'—'}</td>
+        <td>${r.nivel||''}</td>
+        <td><span class="badge ${cls}">${st}</span></td>
+        <td>${action}</td>
+      </tr>`;
+    }).join('')+'</tbody></table>';
 }
 function renderLpaQNC(){
   const rows=LPAQ_DASH.nc||[];
@@ -3136,9 +3219,9 @@ function renderLpaQChecklist(){
       <span class="badge ${q.reaction==='A'?'b-ing-rej':q.reaction==='B'?'b-media':'b-pend'}">${q.reaction}</span>
     </div>
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-      <label><input type="radio" name="lpaq-${q.id}" value="OK"> OK</label>
-      <label><input type="radio" name="lpaq-${q.id}" value="NOK" onchange="toggleLpaQNC('${q.id}',true)"> NOK</label>
-      <label><input type="radio" name="lpaq-${q.id}" value="N/A"> N/A</label>
+      <label><input type="radio" name="lpaq-${q.id}" value="OK" onchange="toggleLpaQNC('${q.id}',false,true)"> OK</label>
+      <label><input type="radio" name="lpaq-${q.id}" value="NOK" onchange="toggleLpaQNC('${q.id}',true,false)"> NOK</label>
+      <label><input type="radio" name="lpaq-${q.id}" value="N/A" onchange="toggleLpaQNC('${q.id}',false,true)"> N/A</label>
     </div>
     <div id="lpaq-nc-${q.id}" style="display:none;background:#FFF7ED;border:1px solid #FED7AA;border-radius:10px;padding:10px;margin-top:10px">
       <div style="font-size:.75rem;font-weight:700;color:#9A3412;margin-bottom:7px">NC · Reaction ${q.reaction}</div>
@@ -3149,7 +3232,23 @@ function renderLpaQChecklist(){
     </div>
    </div>`).join('');
 }
-function toggleLpaQNC(qid,on){const el=$('lpaq-nc-'+qid);if(el)el.style.display=on?'':'none';}
+function toggleLpaQNC(qid,on,clearWhenHidden=false){
+  const el=$('lpaq-nc-'+qid); if(!el) return;
+  el.style.display=on?'':'none';
+
+  if(!on && clearWhenHidden){
+    const finding=el.querySelector('.lpaq-finding');
+    const owner=el.querySelector('.lpaq-owner');
+    const due=el.querySelector('.lpaq-due');
+    const photo=el.querySelector('.lpaq-photo');
+    const just=el.querySelector('.lpaq-just');
+    if(finding) finding.value='';
+    if(owner) owner.value='';
+    if(due) due.value='';
+    if(photo) photo.value='';
+    if(just) just.value='';
+  }
+}
 async function submitLpaQuality(){
   const area=$('lpaq-area').value, level=$('lpaq-level').value, fecha=$('lpaq-date').value;
   if(!area||!level||!fecha){toast('Complete required fields / Completa los campos obligatorios','err');return;}
