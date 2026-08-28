@@ -2162,9 +2162,28 @@ function applyLanguage(root=document) {
 
 function setLanguage(lang){
   const next=lang==='en'?'en':'es';
-  if(next===LANG){applyLanguage();return;}
+  if(next===LANG){
+    if($('view-lpa-quality-form')?.style.display!=='none') updateLpaQAuditLanguageFast();
+    else applyLanguage();
+    return;
+  }
   LANG=next;
   localStorage.setItem('ktmex_lang',LANG);
+
+  // LPA Quality audit: translate only the visible form and question/criteria nodes.
+  // This avoids rebuilding the full app and makes ES/EN effectively immediate.
+  if($('view-lpa-quality-form')?.style.display!=='none'){
+    applyLanguage($('view-lpa-quality-form'));
+    updateLpaQAuditLanguageFast();
+    if($('lang-es')&&$('lang-en')){
+      $('lang-es').style.background=LANG==='es'?'#2563EB':'transparent';
+      $('lang-es').style.color=LANG==='es'?'#fff':'#94A3B8';
+      $('lang-en').style.background=LANG==='en'?'#2563EB':'transparent';
+      $('lang-en').style.color=LANG==='en'?'#fff':'#94A3B8';
+    }
+    return;
+  }
+
   applyLanguage();
   if(typeof refreshWorkStatusFilterLabels==='function') refreshWorkStatusFilterLabels();
   if(typeof renderSolicitudes==='function' && Array.isArray(SOL_DATA)) renderSolicitudes();
@@ -2172,6 +2191,7 @@ function setLanguage(lang){
   if(typeof renderComprasRol==='function' && Array.isArray(CR_DATA)) renderComprasRol();
   if(typeof renderKPIs==='function' && SESSION) renderKPIs();
   if(typeof initLpaAreaCards==='function' && $('lpa-area-cards-wrap')) initLpaAreaCards();
+
   if(curLpaArea && $('view-lpa-form')?.style.display!=='none') {
     const saved={fecha:$('lpa-fecha')?.value,turno:$('lpa-turno')?.value,capa:$('lpa-capa')?.value,acomp:$('lpa-acomp')?.value};
     const responses=LPA_AREAS[curLpaArea].items.map((_,i)=>({
@@ -2189,6 +2209,7 @@ function setLanguage(lang){
     });
     calcLPA();
   }
+
   if(typeof renderLPA==='function' && LPA_DATA) renderLPA();
   if(typeof renderAcciones==='function' && Array.isArray(ACC_DATA)) renderAcciones();
   if(typeof renderElectricHistory==='function' && $('elec-history')?.style.display!=='none') renderElectricHistory();
@@ -3016,7 +3037,7 @@ async function loadLpaQDashboard(){
     const r=await api({action:'getLpaQualityDashboard',token:SESSION.token});
     if(!r.success){toast(r.error||'LPA Quality error','err');return;}
     LPAQ_ACCESS=r.access; LPAQ_DASH=r;
-    if($('lpaq-btn-new')) $('lpaq-btn-new').style.display=(SESSION.user.rol==='lpa' && !r.access.validator)?'none':'';
+    if($('lpaq-btn-new')) $('lpaq-btn-new').style.display=r.access.qadmin?'none':((SESSION.user.rol==='lpa' && !r.access.validator)?'none':'');
     $('lpaq-access-note').innerHTML=(LANG==='en'?'Assigned areas: ':'Áreas asignadas: ')+
       `<strong>${(r.access.areas||[]).join(', ')||'—'}</strong> · ${r.access.level||'—'} · ${r.access.position||''}`+
       (r.access.qadmin?` <span class="badge b-done">${LANG==='en'?'LPA QUALITY ADMIN':'ADMIN LPA QUALITY'}</span>`:'')+
@@ -3027,6 +3048,7 @@ async function loadLpaQDashboard(){
     $('lpaq-kpi-open').textContent=k.openNC||0;
     $('lpaq-kpi-validation').textContent=k.pendingValidation||0;
     renderLpaQProgram(); renderLpaQNC();
+    requestAnimationFrame(()=>applyLanguage($('view-lpa-quality')));
   }catch(e){toast('LPA Quality: '+e.message,'err');}
 }
 function renderLpaQProgram(){
@@ -3049,6 +3071,10 @@ async function generateLpaQPilotProgram(){
 function openLpaQNew(){
   LPAQ_PROGRAM_ID='';
   if(!LPAQ_ACCESS){toast('Load LPA Quality first','err');return;}
+  if(LPAQ_ACCESS.qadmin){
+    toast(LANG==='en'?'LPA Quality administrators may only perform audits assigned to themselves in the official schedule.':'Los administradores de LPA Quality solo pueden realizar las auditorías que tengan asignadas a su propio nombre en el calendario oficial.','err');
+    return;
+  }
   $('lpaq-area').innerHTML=(LPAQ_ACCESS.areas||[]).map(a=>`<option>${a}</option>`).join('');
   $('lpaq-level').value=LPAQ_ACCESS.level||'N4';
   $('lpaq-date').value=new Date().toISOString().slice(0,10);
@@ -3057,6 +3083,10 @@ function openLpaQNew(){
 }
 function openLpaQProgramAudit(id){
   const r=(LPAQ_DASH.program||[]).find(x=>x.id===id); if(!r)return;
+  if(String(r.auditorUsername||'').toLowerCase()!==String(SESSION?.user?.username||'').toLowerCase()){
+    toast(LANG==='en'?'This audit is assigned to another auditor. You can review it, but you cannot perform it.':'Esta auditoría está asignada a otro auditor. Puedes consultarla, pero no realizarla.','err');
+    return;
+  }
   LPAQ_PROGRAM_ID=id;
   $('lpaq-area').innerHTML=`<option>${r.area}</option>`;
   $('lpaq-level').value=r.nivel;
@@ -3066,17 +3096,43 @@ function openLpaQProgramAudit(id){
   $('lpaq-form-level').textContent=r.nivel;
   renderLpaQChecklist();
   showView('lpa-quality-form');
+  requestAnimationFrame(()=>{applyLanguage($('view-lpa-quality-form'));updateLpaQAuditLanguageFast();});
 }
 function qText(q){return LANG==='en'?q.en:q.es}
 function qCriteria(q){return LANG==='en'?q.criteria_en:q.criteria_es}
+
+function updateLpaQAuditLanguageFast(){
+  if(!$('view-lpa-quality-form') || $('view-lpa-quality-form').style.display==='none') return;
+  const byId=Object.fromEntries(LPAQ_CATALOG.map(q=>[q.id,q]));
+  document.querySelectorAll('#lpaq-checklist .lpaq-question-text').forEach(el=>{
+    const q=byId[el.dataset.qid]; if(q) el.textContent=qText(q);
+  });
+  document.querySelectorAll('#lpaq-checklist .lpaq-criteria-text').forEach(el=>{
+    const q=byId[el.dataset.qid]; if(q) el.textContent=qCriteria(q);
+  });
+  document.querySelectorAll('#lpaq-checklist .lpaq-finding').forEach(el=>{
+    el.placeholder=LANG==='en'?'Finding *':'Hallazgo *';
+  });
+  document.querySelectorAll('#lpaq-checklist .lpaq-owner').forEach(el=>{
+    el.placeholder=LANG==='en'?'Responsible *':'Responsable *';
+  });
+  document.querySelectorAll('#lpaq-checklist .lpaq-just').forEach(el=>{
+    el.placeholder=LANG==='en'?'Technical justification *':'Justificación técnica *';
+  });
+  if($('lpaq-submit-btn')){
+    $('lpaq-submit-btn').innerHTML='<i class="fas fa-paper-plane" style="margin-right:6px"></i>'+
+      (LANG==='en'?'Save Quality LPA':'Guardar LPA Quality');
+  }
+}
+
 function renderLpaQChecklist(){
   const level=$('lpaq-level').value||'N4'; $('lpaq-form-level').textContent=level;
   const qs=LPAQ_CATALOG.filter(q=>q.active&&q.levels.includes(level));
   $('lpaq-checklist').innerHTML=qs.map((q,i)=>`
    <div class="card lpaq-item" data-qid="${q.id}" style="padding:15px;margin-bottom:10px">
     <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
-      <div><div style="font-size:.7rem;color:#64748B">${q.id} · ${q.category} · ${q.owner}</div><strong style="font-size:.86rem">${qText(q)}</strong>
-      <div style="font-size:.73rem;color:#64748B;margin-top:6px">${qCriteria(q)}</div></div>
+      <div><div style="font-size:.7rem;color:#64748B">${q.id} · ${q.category} · ${q.owner}</div><strong class="lpaq-question-text" data-qid="${q.id}" style="font-size:.86rem">${qText(q)}</strong>
+      <div class="lpaq-criteria-text" data-qid="${q.id}" style="font-size:.73rem;color:#64748B;margin-top:6px">${qCriteria(q)}</div></div>
       <span class="badge ${q.reaction==='A'?'b-ing-rej':q.reaction==='B'?'b-media':'b-pend'}">${q.reaction}</span>
     </div>
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
