@@ -2363,8 +2363,9 @@ function configureRoleUI() {
   ids.forEach(id=>{if($(id))$(id).style.display='';});
 
   if(role==='manager'){
-    // Manager works only from the administrative dashboard.
-    ['nav-sol','nav-lpa','nav-compra','nav-act','nav-inv','nav-recepcion','nav-electricas'].forEach(id=>{if($(id))$(id).style.display='none';});
+    // Manager: Dashboard + Auditorías LPA. El resto se gestiona desde Dashboard.
+    ['nav-sol','nav-compra','nav-act','nav-inv','nav-recepcion','nav-electricas'].forEach(id=>{if($(id))$(id).style.display='none';});
+    if($('nav-lpa'))$('nav-lpa').style.display='';
     if($('nav-admin')){
       $('nav-admin').style.display='';
       $('nav-admin').innerHTML='<i class="fas fa-gauge" style="margin-right:5px"></i>Dashboard';
@@ -2390,7 +2391,9 @@ function configureRoleUI() {
 function roleCanView(v) {
   if(!SESSION)return true;
   const role=SESSION.user.rol;
-  if(role==='manager')return ['admin','login'].includes(v);
+  if(role==='manager'){
+    return ['admin','lpa-select','lpa-form','lpa-quality','lpa-quality-form','login'].includes(v);
+  }
   if(role==='lpa')return ['home','lpa-select','lpa-quality','lpa-quality-form','login'].includes(v);
   if(role==='compras')return ['home','solicitud','compras-rol','login'].includes(v);
   if(v==='electricas'&&!['tecnico','ingeniero'].includes(role))return false;
@@ -3939,44 +3942,43 @@ async function registrarEntradaQR() {
 // ── Admin ────────────────────────────────────────────────────
 function configureManagerDashboardTabs(){
   if(SESSION?.user?.rol!=='manager')return;
-  ['tab-lpa','tab-acc','tab-inv'].forEach(id=>{if($(id))$(id).style.display='none';});
-  if($('tab-sol'))$('tab-sol').style.display='';
-  if($('tab-compra'))$('tab-compra').style.display='';
+  if($('tab-inv'))$('tab-inv').style.display='none';
+  ['tab-sol','tab-compra','tab-lpa','tab-acc'].forEach(id=>{if($(id))$(id).style.display='';});
 }
 function switchTab(tab) {
+  if(SESSION?.user?.rol==='manager' && tab==='inv'){
+    toast('El inventario no está disponible para Manager en este panel.','err');
+    tab='sol';
+  }
   ['sol','compra','lpa','acc','inv'].forEach(t=>{
-    $('tab-'+t).classList.toggle('active',t===tab);
-    $('panel-'+t).style.display=t===tab?'':'none';
+    const tb=$('tab-'+t),pn=$('panel-'+t);
+    if(tb)tb.classList.toggle('active',t===tab);
+    if(pn)pn.style.display=t===tab?'':'none';
   });
-  if(tab==='compra' && COMPRA_DATA.length===0) loadCompras();
-  if(tab==='lpa' && Object.keys(LPA_DATA).length===0) loadLPA();
-  if(tab==='acc' && ACC_DATA.length===0) loadAcciones();
-  if(tab==='inv') loadAdminInventario();
+  if(tab==='compra'&&COMPRA_DATA.length===0)loadCompras();
+  if(tab==='lpa'&&Object.keys(LPA_DATA).length===0)loadLPA();
+  if(tab==='acc'&&ACC_DATA.length===0)loadAcciones();
+  if(tab==='inv'&&SESSION?.user?.rol!=='manager')loadAdminInventario();
 }
 
 async function refreshAdmin() {
   if(!SESSION){showView('login');return;}
   const role=SESSION.user.rol;
-  const results=await Promise.allSettled([loadSolicitudes(),loadCompras(),loadAdminInventario()]);
+
   if(role==='manager'){
-    // Keep manager fixed on dashboard and on the appropriate approval queue.
-    const workPending=SOL_DATA.filter(r=>String(r.estatus||'').trim()==='Pendiente de Manager').length;
-    const buyPending=COMPRA_DATA.filter(r=>String(r.estatus||'').trim()==='Pendiente de Manager').length;
-    if(workPending>0){
-      switchTab('sol');
-      if($('fs-est'))$('fs-est').value='';
-      if($('fs-search'))$('fs-search').value='';
-      if($('fs-depto'))$('fs-depto').value='';
-      renderSolicitudes();
-    }else if(buyPending>0){
-      switchTab('compra');
-      if($('fc-est'))$('fc-est').value='Pendiente de Manager';
-      renderCompras();
-    }else{
-      switchTab('sol');
-      renderSolicitudes();
-    }
+    // Important: keep the manager fixed on Solicitudes.
+    // Previous versions could switch to Compras after the first render, which
+    // made the requests appear briefly and then "disappear".
+    await Promise.allSettled([loadSolicitudes(),loadCompras(),loadLPA(),loadAcciones()]);
+    if($('fs-est'))$('fs-est').value='';
+    if($('fs-search'))$('fs-search').value='';
+    if($('fs-depto'))$('fs-depto').value='';
+    switchTab('sol');
+    renderSolicitudes();
+    return;
   }
+
+  await Promise.allSettled([loadSolicitudes(),loadCompras(),loadAdminInventario()]);
 }
 
 let ADMIN_INV_DATA=[];
