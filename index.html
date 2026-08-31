@@ -1388,10 +1388,7 @@ const LPA_AREAS = {
           <select id="fc-est" class="inp" style="width:auto;padding:8px 12px;cursor:pointer" onchange="renderCompras()">
             <option value="">Todos los estatus</option>
           </select>
-          <select id="fc-prio" class="inp" style="width:auto;padding:8px 12px;cursor:pointer" onchange="renderCompras()">
-            <option value="">Todas las prioridades</option>
-            <option>Alta</option><option>Media</option><option>Baja</option>
-          </select>
+
         </div>
       </div>
       <div class="card" style="overflow:hidden">
@@ -1399,7 +1396,7 @@ const LPA_AREAS = {
           <table style="width:100%;border-collapse:collapse;min-width:800px">
             <thead>
               <tr>
-                <th>Folio</th><th>Fecha</th><th>Solicitante</th><th>Prioridad</th>
+                <th>Folio</th><th>Fecha</th><th>Solicitante</th><th>Material</th>
                 <th>Cantidad</th><th>F. Requerida</th><th>Estatus</th><th style="text-align:center">Acción</th>
               </tr>
             </thead>
@@ -1461,15 +1458,12 @@ const LPA_AREAS = {
       <div id="inv-summary-banner" style="display:none;background:#FEF2F2;border:1.5px solid #FECACA;border-radius:13px;padding:14px 18px;margin-bottom:14px">
         <p style="font-size:.85rem;color:#B91C1C;margin:0;font-weight:600"><i class="fas fa-triangle-exclamation" style="margin-right:7px"></i><span id="inv-summary-text"></span></p>
       </div>
-      <div class="card" style="overflow:hidden">
-        <div style="overflow-x:auto">
-          <table style="width:100%;border-collapse:collapse;min-width:680px">
-            <thead>
-              <tr><th>Código</th><th style="text-align:left">Descripción</th><th>Gaveta</th><th>Stock actual</th><th>Mínimo</th><th>Máximo</th><th>Estatus</th><th>QR</th></tr>
-            </thead>
-            <tbody id="admin-inv-tbody"></tbody>
-          </table>
-        </div>
+      <div class="card" style="padding:18px">
+        <h4 style="font-size:.82rem;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.05em;margin:0 0 12px">Consultar inventario</h4>
+        <select id="admin-inv-select" class="inp" onchange="renderAdminInventarioSeleccionado()">
+          <option value="">— Selecciona material / refacción —</option>
+        </select>
+        <div id="admin-inv-detail" style="display:none;margin-top:14px"></div>
       </div>
     </div>
   </div>
@@ -2494,16 +2488,33 @@ function goAdmin() {
 
 
 async function notifyTechnicianAssignments() {
-  if(!SESSION || SESSION.user.rol!=='tecnico') return;
-  try {
-    const res=await api({action:'getMisActividades',token:SESSION.token});
-    if(res.success && Array.isArray(res.solicitudes) && res.solicitudes.length>0) {
-      const n=res.solicitudes.length;
-      $('tech-notice-text').textContent =
-        `Tienes ${n} solicitud${n===1?'':'es'} de trabajo pendiente${n===1?'':'s'} de atender. Revisa Mis Actividades para iniciar el trabajo y registrar la evidencia.`;
+  if(!SESSION||SESSION.user.rol!=='tecnico')return;
+  try{
+    const [actRes,buyRes]=await Promise.all([
+      api({action:'getMisActividades',token:SESSION.token}),
+      api({action:'getMisCompras',token:SESSION.token})
+    ]);
+    const solicitudes=actRes.success?(actRes.solicitudes||[]):[];
+    const actividades=actRes.success?(actRes.actividades||[]):[];
+    const latest={};actividades.forEach(a=>{if(!latest[a.solicitudId]||new Date(a.timestamp)>new Date(latest[a.solicitudId].timestamp))latest[a.solicitudId]=a;});
+    const workPending=solicitudes.filter(s=>{
+      const a=latest[s.id];
+      return ['Asignado a técnico','En ejecución','En espera de material','Pendiente de encuesta de satisfacción'].includes(s.estatus) ||
+             ['En curso','En espera de material','Pendiente de encuesta de satisfacción'].includes(a?.estatusActividad);
+    }).length;
+    const compras=buyRes.success?(buyRes.compras||[]):[];
+    const purchaseOpen=compras.filter(c=>!['Recibida','Cancelada','Rechazada por Ingeniería','Rechazada por Manager'].includes(c.estatus)).length;
+    const purchaseRejected=compras.filter(c=>String(c.estatus||'').includes('Rechazada')&&String(c.notificacionLeida||'').toUpperCase()!=='TRUE').length;
+
+    if(workPending||purchaseOpen||purchaseRejected){
+      const parts=[];
+      if(workPending)parts.push(`<b>${workPending}</b> actividad${workPending===1?'':'es'} de trabajo asignada${workPending===1?'':'s'}`);
+      if(purchaseOpen)parts.push(`<b>${purchaseOpen}</b> solicitud${purchaseOpen===1?'':'es'} de compra en seguimiento`);
+      if(purchaseRejected)parts.push(`<b>${purchaseRejected}</b> solicitud${purchaseRejected===1?'':'es'} de compra rechazada${purchaseRejected===1?'':'s'} pendiente${purchaseRejected===1?'':'s'} de revisar`);
+      $('tech-notice-text').innerHTML='Al iniciar sesión tienes:<br>• '+parts.join('<br>• ')+'<br><br>Revisa <b>Mis Actividades</b> y <b>Compras → Mis solicitudes</b>.';
       $('modal-tech-notice').style.display='flex';
     }
-  } catch(e) {}
+  }catch(e){}
 }
 
 
@@ -3942,69 +3953,69 @@ function switchTab(tab) {
 
 async function refreshAdmin() {
   if(!SESSION){showView('login');return;}
-  loadSolicitudes();
-  loadCompras();
-  loadAdminInventario();
+  const role=SESSION.user.rol;
+  await Promise.allSettled([loadSolicitudes(),loadCompras(),loadAdminInventario()]);
+  // Managers enter directly to the queue that actually requires their approval.
+  if(role==='manager'){
+    const workPending=SOL_DATA.filter(r=>r.estatus==='Pendiente de Manager').length;
+    const buyPending=COMPRA_DATA.filter(r=>r.estatus==='Pendiente de Manager').length;
+    if(workPending>0){switchTab('sol');if($('fs-est')){$('fs-est').value='Pendiente de Manager';renderSolicitudes();}}
+    else if(buyPending>0){switchTab('compra');if($('fc-est')){$('fc-est').value='Pendiente de Manager';renderCompras();}}
+  }
 }
 
+let ADMIN_INV_DATA=[];
 async function loadAdminInventario() {
   try {
-    const res = await api({action:'getInventario', token:SESSION.token});
-    if (!res.success) return;
-    const items = res.items;
+    const res=await api({action:'getInventario',token:SESSION.token});
+    if(!res.success)return;
+    ADMIN_INV_DATA=res.items||[];
 
-    const dot = $('inv-alert-dot');
-    if (res.bajoMinimoCount > 0) {
-      dot.style.display=''; dot.textContent = res.bajoMinimoCount;
-    } else { dot.style.display='none'; }
-
-    // Alerta global visible inmediatamente al abrir el Panel Administrativo.
+    const dot=$('inv-alert-dot');
+    if(dot){
+      if(res.bajoMinimoCount>0){dot.style.display='';dot.textContent=res.bajoMinimoCount;}
+      else dot.style.display='none';
+    }
     const globalAlert=$('admin-stock-alert');
     if(globalAlert){
       if(res.bajoMinimoCount>0){
         globalAlert.style.display='';
         const examples=(res.bajoMinimoItems||[]).slice(0,5).map(x=>x.codigo).join(', ');
-        $('admin-stock-alert-text').innerHTML=
-          `<i class="fas fa-triangle-exclamation" style="margin-right:7px"></i>`+
-          (LANG==='en'
-            ? `<strong>${res.bajoMinimoCount} material(s)</strong> are at or below minimum stock`+
-              (examples?` · E.g.: ${examples}`:'')+`. Replenishment review is required.`
-            : `<strong>${res.bajoMinimoCount} material(es)</strong> están en su stock mínimo o por debajo`+
-              (examples?` · Ej.: ${examples}`:'')+`. Requieren revisión para reabastecimiento.`);
+        $('admin-stock-alert-text').innerHTML=`<i class="fas fa-triangle-exclamation" style="margin-right:7px"></i><strong>${res.bajoMinimoCount} material(es)</strong> están en su stock mínimo o por debajo${examples?' · Ej.: '+examples:''}.`;
       }else globalAlert.style.display='none';
     }
-
-    const banner = $('inv-summary-banner');
-    if (res.bajoMinimoCount > 0 || res.sobreMaximoCount > 0) {
-      banner.style.display='';
-      let txt = `${res.bajoMinimoCount} material(es) en mínimo o por debajo`;
-      if(res.sobreMaximoCount>0) txt += ` · ${res.sobreMaximoCount} sobre el máximo definido`;
-      if(res.sinMinimoCount>0) txt += ` · ${res.sinMinimoCount} sin mínimo válido`;
-      $('inv-summary-text').textContent = txt + '.';
-    } else banner.style.display='none';
-
-    const tbody = $('admin-inv-tbody');
-    if (!items.length) {
-      tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:32px;color:#94A3B8">Catálogo de inventario vacío. Configúralo en la hoja "Inventario" de Google Sheets.</td></tr>';
-      return;
+    const banner=$('inv-summary-banner');
+    if(banner){
+      if(res.bajoMinimoCount>0||res.sobreMaximoCount>0){
+        banner.style.display='';
+        let txt=`${res.bajoMinimoCount} material(es) en mínimo o por debajo`;
+        if(res.sobreMaximoCount>0)txt+=` · ${res.sobreMaximoCount} sobre máximo`;
+        $('inv-summary-text').textContent=txt+'.';
+      }else banner.style.display='none';
     }
-    tbody.innerHTML = items.map(it=>`
-      <tr style="${it.bajoMinimo?'background:#FEF2F2':it.sobreMaximo?'background:#FFFBEB':''}">
-        <td class="mono" style="font-size:.78rem;font-weight:700;color:${it.bajoMinimo?'#B91C1C':'#0284C7'}">${it.codigo||'—'}</td>
-        <td style="font-size:.82rem;color:#334155">${it.descripcion||'—'}</td>
-        <td style="font-size:.78rem;color:#64748B">${it.ubicacionGaveta||'—'}</td>
-        <td style="text-align:center;font-weight:700;color:${it.bajoMinimo?'#B91C1C':it.sobreMaximo?'#92400E':'var(--navy)'}">${it.stockActual} ${it.unidad||''}</td>
-        <td style="text-align:center;color:#64748B">${it.stockMinimoValido?it.stockMinimo:'—'}</td>
-        <td style="text-align:center;color:#64748B">${it.stockMaximoValido?it.stockMaximo:'—'}</td>
-        <td style="text-align:center">${
-          it.bajoMinimo?'<span class="badge b-ing-rej">'+uiText('Bajo mínimo')+'</span>':
-          it.sobreMaximo?'<span class="badge b-media">'+uiText('Sobre máximo')+'</span>':
-          !it.stockMinimoValido?'<span class="badge b-pend">'+uiText('Revisar mínimo')+'</span>':
-          '<span class="badge b-done">OK</span>'
-        }</td>
-        <td style="text-align:center"><button class="btn-g" style="padding:5px 9px" onclick='openInventoryQR(${JSON.stringify(it)})' title="Ver / imprimir QR"><i class="fas fa-qrcode"></i></button></td>
-      </tr>`).join('');
-  } catch(e) {}
+
+    const sel=$('admin-inv-select');
+    if(sel){
+      sel.innerHTML='<option value="">— Selecciona material / refacción —</option>'+ADMIN_INV_DATA.map(it=>`<option value="${it.id}">${it.codigo||''} — ${it.descripcion||''}</option>`).join('');
+    }
+    if($('admin-inv-detail')){$('admin-inv-detail').style.display='none';$('admin-inv-detail').innerHTML='';}
+  }catch(e){toast('Error al cargar inventario','err');}
+}
+function renderAdminInventarioSeleccionado(){
+  const id=$('admin-inv-select')?.value||'',it=ADMIN_INV_DATA.find(x=>String(x.id)===String(id)),box=$('admin-inv-detail');
+  if(!box)return;
+  if(!it){box.style.display='none';box.innerHTML='';return;}
+  const state=it.bajoMinimo?'MÍNIMO / CRÍTICO':it.sobreMaximo?'SOBRESTOCK':it.estadoStock||'OK';
+  box.style.display='';
+  box.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">
+    <div class="card-sm" style="padding:11px"><b>Código</b><br><span class="mono">${it.codigo||'—'}</span></div>
+    <div class="card-sm" style="padding:11px"><b>Descripción</b><br>${it.descripcion||'—'}</div>
+    <div class="card-sm" style="padding:11px"><b>Ubicación</b><br>${it.ubicacionGaveta||'—'}</div>
+    <div class="card-sm" style="padding:11px"><b>Stock actual</b><br>${it.stockActual??'—'} ${it.unidad||''}</div>
+    <div class="card-sm" style="padding:11px"><b>Mínimo</b><br>${it.stockMinimo??'—'}</div>
+    <div class="card-sm" style="padding:11px"><b>Máximo</b><br>${it.stockMaximo??'—'}</div>
+    <div class="card-sm" style="padding:11px"><b>Estatus</b><br>${state}</div>
+  </div><button class="btn-g" style="margin-top:12px" onclick='openInventoryQR(${JSON.stringify(it)})'><i class="fas fa-qrcode" style="margin-right:5px"></i>Ver / imprimir QR</button>`;
 }
 
 function openInventoryQR(item) {
@@ -4162,14 +4173,11 @@ const compraBadge = s => {
 };
 
 function renderCompras() {
-  const q=$('fc-search').value.toLowerCase(), fe=$('fc-est').value, fp=$('fc-prio').value;
+  const q=$('fc-search').value.toLowerCase(),fe=$('fc-est').value;
   const list=COMPRA_DATA.filter(r=>
-    (!q||[r.folio,r.nombre].some(v=>(v||'').toLowerCase().includes(q)))&&
-    (!fe||r.estatus===fe)&&(!fp||r.prioridad===fp)
-  ).sort((a,b)=>{
-    const pd=(prioOrder[a.prioridad]??3)-(prioOrder[b.prioridad]??3);
-    return pd!==0?pd:new Date(b.fecha)-new Date(a.fecha);
-  });
+    (!q||[r.folio,r.nombre,r.descripcion,r.materialNuevoNombre].some(v=>(v||'').toLowerCase().includes(q)))&&
+    (!fe||r.estatus===fe)
+  ).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
 
   const tbody=$('compra-tbody');
   if(!list.length){
@@ -4181,16 +4189,11 @@ function renderCompras() {
       <td><span class="mono" style="font-size:.75rem;font-weight:700;color:#D97706">${r.folio||'—'}</span></td>
       <td style="color:#64748B;white-space:nowrap">${fmtDate(r.fecha)}</td>
       <td style="font-weight:500;color:var(--navy)">${r.nombre||'—'}</td>
-      <td><span class="badge b-${prioSlug(r.prioridad)}">${r.prioridad||'—'}</span></td>
+      <td style="font-size:.78rem;color:#475569">${r.materialNuevoNombre||r.descripcion||'—'}${r.altaInventarioEstatus==='Pendiente alta'?'<br><span style="font-size:.68rem;color:#92400E">Pendiente de alta</span>':''}</td>
       <td style="color:#64748B">${r.cantidad||'—'} ${r.unidad||''}</td>
       <td style="color:#64748B;white-space:nowrap">${fmtDate(r.fechaRequerida)}</td>
       <td>${compraBadge(r.estatus)}</td>
-      <td style="text-align:center">
-        <button onclick="event.stopPropagation();openCompraModal('${r.id}')"
-          style="width:28px;height:28px;background:#FEF3C7;border:none;border-radius:7px;cursor:pointer;color:#D97706">
-          <i class="fas fa-pen-to-square" style="font-size:.72rem"></i>
-        </button>
-      </td>
+      <td style="text-align:center"><button onclick="event.stopPropagation();openCompraModal('${r.id}')" style="width:28px;height:28px;background:#FEF3C7;border:none;border-radius:7px;cursor:pointer;color:#D97706"><i class="fas fa-pen-to-square" style="font-size:.72rem"></i></button></td>
     </tr>`).join('');
 }
 
