@@ -556,7 +556,7 @@ const LPA_AREAS = {
 </div>
 
 <!-- ══════════════════════ VIEW: SOLICITUD DE COMPRA ══ -->
-<div id="view-compra" style="display:none;max-width:580px;margin:0 auto;padding:28px 16px" class="fade">
+<div id="view-compra" style="display:none;max-width:760px;margin:0 auto;padding:28px 16px" class="fade">
   <div style="text-align:center;margin-bottom:24px">
     <div style="width:56px;height:56px;background:linear-gradient(135deg,#D97706,#B45309);border-radius:16px;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;box-shadow:0 8px 22px rgba(217,119,6,.28)">
       <i class="fas fa-cart-shopping" style="color:#fff;font-size:20px"></i>
@@ -565,6 +565,23 @@ const LPA_AREAS = {
     <p style="color:#64748B;font-size:.82rem;margin:0">Facilities Department · KTMEX</p>
   </div>
 
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
+    <button id="compra-tab-new" class="btn-p" onclick="showCompraTab('new')"><i class="fas fa-cart-plus" style="margin-right:6px"></i>Nueva solicitud</button>
+    <button id="compra-tab-status" class="btn-g" onclick="showCompraTab('status')"><i class="fas fa-list-check" style="margin-right:6px"></i>Mis solicitudes</button>
+  </div>
+  <div id="compra-status-panel" style="display:none">
+    <div class="card" style="padding:18px;margin-bottom:14px">
+      <div style="display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap">
+        <div><h3 style="font-size:1rem;margin:0">Estatus de mis solicitudes de compra</h3><p style="font-size:.76rem;color:#64748B;margin:4px 0 0">Consulta aprobaciones, rechazos y motivo.</p></div>
+        <select id="compra-status-filter" class="inp" style="width:auto;min-width:170px" onchange="renderMisCompras()">
+          <option value="">Todas</option><option value="Pendiente">Pendientes</option><option value="Aprobada">Aprobadas</option><option value="Rechazada">Rechazadas</option><option value="Compra">En compra</option><option value="Recibida">Recibidas</option>
+        </select>
+      </div>
+    </div>
+    <div id="compra-notice"></div>
+    <div id="compra-status-list" style="display:flex;flex-direction:column;gap:10px"></div>
+  </div>
+  <div id="compra-new-panel">
   <div class="card" style="padding:24px">
     <div id="compra-form">
       <!-- Fecha de solicitud -->
@@ -578,19 +595,24 @@ const LPA_AREAS = {
         <div id="c-nombre-display" class="inp" style="background:#FFFBEB;border-color:#FDE68A;color:#92400E;font-weight:600;display:flex;align-items:center;gap:8px"><i class="fas fa-circle-check" style="font-size:.8rem"></i><span></span></div>
         <input type="hidden" id="c-nombre">
       </div>
-      <!-- Prioridad -->
-      <div style="margin-bottom:18px">
-        <label style="display:block;font-size:.8rem;font-weight:600;color:#334155;margin-bottom:9px"><i class="fas fa-exclamation-circle" style="color:#D97706;margin-right:5px"></i>Prioridad *</label>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
-          <button type="button" class="prio-btn" data-p="Alta"  onclick="selectPrioCompra('Alta')"><i class="fas fa-fire" style="color:#EF4444;margin-right:4px"></i>Alta</button>
-          <button type="button" class="prio-btn" data-p="Media" onclick="selectPrioCompra('Media')"><i class="fas fa-equals" style="color:#F59E0B;margin-right:4px"></i>Media</button>
-          <button type="button" class="prio-btn" data-p="Baja"  onclick="selectPrioCompra('Baja')"><i class="fas fa-arrow-down" style="color:#22C55E;margin-right:4px"></i>Baja</button>
-        </div>
-        <input type="hidden" id="c-prioridad">
-      </div>
-      <!-- Descripción del material -->
+      <!-- Material desde inventario -->
       <div style="margin-bottom:16px">
-        <label style="display:block;font-size:.8rem;font-weight:600;color:#334155;margin-bottom:6px"><i class="fas fa-align-left" style="color:#D97706;margin-right:5px"></i>Descripción del material requerido *</label>
+        <label style="display:block;font-size:.8rem;font-weight:600;color:#334155;margin-bottom:6px"><i class="fas fa-boxes-stacked" style="color:#D97706;margin-right:5px"></i>Material / refacción *</label>
+        <select id="c-inventario" class="inp" onchange="compraInventarioChange()">
+          <option value="">— Selecciona del inventario —</option>
+          <option value="__NUEVO__">➕ No se encuentra en inventario / Solicitar alta</option>
+        </select>
+        <div id="c-inventario-info" style="display:none;margin-top:8px;padding:10px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:9px;font-size:.76rem;color:#475569"></div>
+      </div>
+      <div id="c-material-nuevo-wrap" style="display:none;margin-bottom:16px;padding:12px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px">
+        <label style="display:block;font-size:.8rem;font-weight:600;color:#92400E;margin-bottom:6px">Nombre provisional del material *</label>
+        <input id="c-material-nuevo" class="inp" placeholder="Nombre del material o refacción">
+        <p style="font-size:.72rem;color:#92400E;margin:7px 0 0">Se registrará como <b>Pendiente de alta</b>. Ingeniería / Facilities deberá definir el nombre estándar y ubicación antes de incorporarlo al inventario.</p>
+      </div>
+      <!-- Descripción complementaria -->
+
+      <div style="margin-bottom:16px">
+        <label style="display:block;font-size:.8rem;font-weight:600;color:#334155;margin-bottom:6px"><i class="fas fa-align-left" style="color:#D97706;margin-right:5px"></i>Descripción complementaria / especificaciones *</label>
         <textarea id="c-desc" class="inp" rows="3" placeholder="De ser posible añadir: Marca / Modelo / Cantidad…"></textarea>
       </div>
       <!-- Cantidad y Unidades -->
@@ -668,8 +690,8 @@ const LPA_AREAS = {
   </div>
 </div>
 
-
-</div><!-- ══════════════════════════ VIEW: LPA FORM ══ -->
+  </div><!-- /compra-new-panel -->
+<!-- ══════════════════════════ VIEW: LPA FORM ══ -->
 <div id="view-lpa-form" style="display:none;max-width:900px;margin:0 auto;padding:20px 16px" class="fade">
   <div style="display:flex;align-items:center;gap:10px;margin-bottom:20px">
     <button onclick="goLpaSelect()" class="btn-g" style="padding:7px 12px;font-size:.78rem">
@@ -932,21 +954,12 @@ const LPA_AREAS = {
     </button>
   </div>
 
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-    <h4 style="font-size:.82rem;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.05em;margin:0">Catálogo de gavetas</h4>
-    <button onclick="loadInventarioTec()" class="btn-g" style="padding:7px 12px;font-size:.75rem"><i class="fas fa-rotate-right" style="margin-right:5px"></i>Actualizar</button>
+  <div class="card" style="padding:18px">
+    <h4 style="font-size:.82rem;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.05em;margin:0 0 12px">Consultar inventario</h4>
+    <select id="inv-catalog-select" class="inp" onchange="renderInventarioSeleccionado()"><option value="">— Selecciona material / refacción —</option></select>
+    <div id="inv-catalog-detail" style="display:none;margin-top:12px"></div>
   </div>
-  <div class="card" style="overflow:hidden">
-    <div style="overflow-x:auto">
-      <table style="width:100%;border-collapse:collapse;min-width:600px">
-        <thead>
-          <tr><th>Código</th><th style="text-align:left">Descripción</th><th>Gaveta</th><th>Stock</th><th>Mínimo</th><th>QR</th></tr>
-        </thead>
-        <tbody id="inv-tbody"></tbody>
-      </table>
-    </div>
-  </div>
-</div>
+
 
 
 <!-- ══════════════════════════ VIEW: RECEPCIÓN DE MATERIAL QR ══ -->
@@ -1247,7 +1260,7 @@ const LPA_AREAS = {
         <p style="color:#64748B;font-size:.78rem;margin:0">Ingenieros y Manager — Facilities KTMEX</p>
       </div>
       <label style="display:block;font-size:.8rem;font-weight:600;color:#334155;margin-bottom:6px">Usuario</label>
-      <input id="log-user" type="text" class="inp" placeholder="aramirez" style="margin-bottom:12px" onkeydown="if(event.key==='Enter')login()">
+      <input id="log-user" type="text" class="inp" placeholder="" style="margin-bottom:12px" onkeydown="if(event.key==='Enter')login()">
       <label style="display:block;font-size:.8rem;font-weight:600;color:#334155;margin-bottom:6px">Contraseña</label>
       <input id="log-pwd" type="password" class="inp" placeholder="••••••••" style="margin-bottom:10px" onkeydown="if(event.key==='Enter')login()">
       <div id="log-err" style="display:none;color:#EF4444;font-size:.78rem;text-align:center;margin-bottom:8px">
@@ -1708,7 +1721,16 @@ const LPA_AREAS = {
     </div>
     <p style="font-size:.78rem;color:#64748B;margin:0 0 16px">Para trabajo que surge en el momento, sin una solicitud previa. Se inicia de inmediato y queda visible para Ingeniería.</p>
 
-    <label style="display:block;font-size:.8rem;font-weight:600;color:#334155;margin-bottom:6px"><i class="fas fa-align-left" style="color:#7C3AED;margin-right:5px"></i>¿Qué vas a hacer? *</label>
+    <div style="margin-bottom:12px">
+        <label style="display:block;font-size:.78rem;font-weight:700;color:#334155;margin-bottom:7px">¿La actividad está relacionada con un folio existente? *</label>
+        <div style="display:flex;gap:10px"><label><input type="radio" name="act-folio-mode" value="SI" onchange="toggleActividadFolio()"> Sí, con folio</label><label><input type="radio" name="act-folio-mode" value="NO" onchange="toggleActividadFolio()"> No, sin folio</label></div>
+      </div>
+      <div id="act-folio-wrap" style="display:none;margin-bottom:12px">
+        <label style="display:block;font-size:.78rem;font-weight:600;color:#334155;margin-bottom:5px">Folio de la solicitud *</label>
+        <input id="act-nueva-folio" class="inp" placeholder="FAC-2026-00025">
+        <div id="act-folio-info" style="font-size:.72rem;color:#64748B;margin-top:5px">Se validará contra la base de datos. El apoyo quedará asociado al mismo folio.</div>
+      </div>
+      <label style="display:block;font-size:.8rem;font-weight:600;color:#334155;margin-bottom:6px"><i class="fas fa-align-left" style="color:#7C3AED;margin-right:5px"></i>¿Qué vas a hacer? *</label>
     <textarea id="act-nueva-desc" class="inp" rows="3" placeholder="Describe la actividad…" style="margin-bottom:12px"></textarea>
 
     <label style="display:block;font-size:.8rem;font-weight:600;color:#334155;margin-bottom:6px"><i class="fas fa-tag" style="color:#7C3AED;margin-right:5px"></i>Tipo (opcional)</label>
@@ -2793,99 +2815,86 @@ function renderElectricHistory() {
 async function performLogin() {
   const u=$('log-user').value.trim(), p=$('log-pwd').value;
   if (!u||!p){toast('Completa usuario y contraseña','err');return;}
-
-  // Nunca reutilizar un token anterior durante un inicio de sesión nuevo.
-  SESSION = null;
+  SESSION=null;
   sessionStorage.removeItem('ktmex_session');
 
   const btn=document.querySelector('#view-login .btn-p');
-  btn.disabled=true; btn.textContent=LANG==='en'?'Verifying…':'Verificando…';
+  btn.disabled=true; btn.innerHTML='<i class="fas fa-spinner fa-spin" style="margin-right:8px"></i>'+(LANG==='en'?'Signing in…':'Ingresando…');
 
   try {
-    // Primero verifica que la URL /exec sea la versión nueva del backend.
-    const backend = await verifyBackendVersion();
-    if (!backend.ok) {
+    // V7.7: authenticate directly. Backend version check is no longer placed
+    // in front of every login because it doubled the network wait.
+    const res=await api({action:'login',username:u,password:p});
+    if(!res.success){
       $('log-err').style.display='';
-      toast(backend.error,'err');
-      btn.disabled=false;
-      btn.innerHTML='<i class="fas fa-sign-in-alt" style="margin-right:8px"></i>Ingresar';
+      toast(res.error||'Usuario o contraseña incorrectos','err');
       return;
     }
 
-    const res = await api({action:'login',username:u,password:p});
-
-    if (res.success) {
-      SESSION = { token:String(res.token), user:res.user };
-      saveSession(); // guardar ANTES de cargar módulos protegidos
-
-      $('log-err').style.display='none';
-      $('log-pwd').value='';
-      $('btn-logout').style.display='';
-      $('nav-admin').innerHTML='<i class="fas fa-gauge" style="margin-right:5px"></i>Dashboard';
-      configureRoleUI();
-
-      const dest = PENDING_VIEW || 'admin';
-      PENDING_VIEW = null;
-
-      if (dest === 'admin') {
-        if (SESSION.user.rol === 'lpa') {
-          toast('Bienvenido, ' + SESSION.user.nombre,'ok');
-          await goLpaQuality();
-        } else if (SESSION.user.rol === 'tecnico' && !hasAdminPrivilege()) {
-          toast('Bienvenido, ' + SESSION.user.nombre,'ok');
-          showView('home');
-          await notifyTechnicianAssignments();
-        } else if (SESSION.user.rol === 'tecnico' && hasAdminPrivilege()) {
-          toast('Bienvenido, ' + SESSION.user.nombre,'ok');
-          showView('admin');
-          $('admin-rol-label').textContent = res.user.nombre + ' · Técnico Facilities · Admin';
-          await refreshAdmin();
-          await notifyTechnicianAssignments();
-        } else if (SESSION.user.rol === 'compras') {
-          toast('Bienvenido, ' + SESSION.user.nombre,'ok');
-          goComprasRol();
-        } else {
-          showView('admin');
-          $('admin-rol-label').textContent = res.user.nombre + ' · ' + res.user.rol;
-          await refreshAdmin();
-        }
-      } else if (dest === 'compra') {
-        if (SESSION.user.rol === 'compras') {
-          goComprasRol();
-        } else {
-          initCompraForm(); showView('compra');
-        }
-      } else if (dest === 'actividades') {
-        showView('actividades'); await loadMisActividades();
-      } else if (dest === 'inventario') {
-        showView('inventario'); await loadInventarioTec();
-      } else {
-        showView(dest);
-      }
-    } else {
-      SESSION=null;
-      saveSession();
-      $('log-err').style.display='';
-      toast(res.error||'Usuario o contraseña incorrectos','err');
-    }
-  } catch(e) {
-    SESSION=null;
+    SESSION={token:String(res.token),user:res.user};
     saveSession();
-    toast('Error de conexión: '+e.message,'err');
-  }
+    $('log-err').style.display='none';
+    $('log-pwd').value='';
+    $('btn-logout').style.display='';
+    $('nav-admin').innerHTML='<i class="fas fa-gauge" style="margin-right:5px"></i>Dashboard';
+    configureRoleUI();
 
-  btn.disabled=false;
-  btn.innerHTML='<i class="fas fa-sign-in-alt" style="margin-right:8px"></i>Ingresar';
+    const dest=PENDING_VIEW||'admin';
+    PENDING_VIEW=null;
+    toast('Bienvenido, '+SESSION.user.nombre,'ok');
+
+    // Show destination immediately; load protected data afterwards.
+    if(dest==='admin'){
+      if(SESSION.user.rol==='lpa'){
+        showView('lpa-quality');
+        setTimeout(()=>goLpaQuality(),0);
+      }else if(SESSION.user.rol==='tecnico'&&!hasAdminPrivilege()){
+        showView('home');
+        setTimeout(()=>notifyTechnicianAssignments(),0);
+      }else if(SESSION.user.rol==='tecnico'&&hasAdminPrivilege()){
+        showView('admin');
+        $('admin-rol-label').textContent=res.user.nombre+' · Técnico Facilities · Admin';
+        setTimeout(()=>refreshAdmin(),0);
+        setTimeout(()=>notifyTechnicianAssignments(),100);
+      }else if(SESSION.user.rol==='compras'){
+        showView('compras-rol');
+        setTimeout(()=>loadComprasRol(),0);
+      }else{
+        showView('admin');
+        $('admin-rol-label').textContent=res.user.nombre+' · '+res.user.rol;
+        setTimeout(()=>refreshAdmin(),0);
+      }
+    }else if(dest==='compra'){
+      if(SESSION.user.rol==='compras'){showView('compras-rol');setTimeout(()=>loadComprasRol(),0);}
+      else{showView('compra');setTimeout(()=>initCompraForm(),0);}
+    }else if(dest==='actividades'){
+      showView('actividades');setTimeout(()=>loadMisActividades(),0);
+    }else if(dest==='inventario'){
+      showView('inventario');setTimeout(()=>loadInventarioTec(),0);
+    }else if(dest==='lpa-select'){
+      showView('lpa-select');
+    }else{
+      showView(dest);
+    }
+  }catch(e){
+    SESSION=null;saveSession();toast('Error de conexión: '+e.message,'err');
+  }finally{
+    btn.disabled=false;
+    btn.innerHTML='<i class="fas fa-sign-in-alt" style="margin-right:8px"></i>Ingresar';
+  }
 }
 
 async function performLogout() {
   stopQRScanner();
-  if (SESSION) await api({action:'logout',token:SESSION.token}).catch(()=>{});
+  const token=SESSION?.token||'';
+  // V7.7: close UI immediately. Server invalidation runs without blocking.
   SESSION=null;
+  saveSession();
   $('btn-logout').style.display='none';
   $('nav-admin').innerHTML='<i class="fas fa-lock" style="margin-right:5px"></i>Admin';
   showView('home');
   toast('Sesión cerrada','info');
+  if(token) api({action:'logout',token}).catch(()=>{});
 }
 
 // ── Solicitud Form ───────────────────────────────────────────
@@ -2965,7 +2974,39 @@ async function submitSolicitud() {
 
 
 function showSolicitudTab(tab){const n=tab==='new';$('sol-new-panel').style.display=n?'':'none';$('sol-status-panel').style.display=n?'none':'';$('sol-tab-new').className=n?'btn-p':'btn-g';$('sol-tab-status').className=n?'btn-g':'btn-p';}
-async function consultarSolicitudFolio(){const folio=$('sol-status-folio').value.trim();if(!folio){toast('Ingresa el folio','err');return;}const box=$('sol-status-result');box.innerHTML='Consultando...';try{const r=await api({action:'getRequestStatusByFolio',folio});if(!r.success){box.innerHTML=r.error;return;}const s=r.request,rej=String(s.estatus).includes('Rechazado'),pend=s.estatus==='Pendiente de confirmación del solicitante';box.innerHTML=`<div class="card" style="padding:18px"><div style="display:flex;justify-content:space-between"><b class="mono">${s.folio}</b>${estatusBadge(s.estatus)}</div><p><b>Técnico:</b> ${s.tecnico||'Pendiente de asignación'}</p>${rej?`<div style="padding:10px;background:#FEF2F2;border-radius:8px"><b>Motivo del rechazo</b><br>${s.motivoRechazo||'Sin comentario'}</div>`:''}${pend?`<div style="padding:10px;background:#FFFBEB;border-radius:8px"><b>Trabajo terminado</b><br><button class="btn-p" style="margin-top:8px" onclick="confirmarSolicitudUsuario('${s.folio}')">Confirmar trabajo</button><button class="btn-g" style="margin-top:8px" onclick="mostrarInconformidadSolicitud('${s.folio}')">Reportar inconformidad</button><div id="sol-confirm-extra"></div></div>`:''}</div>`;}catch(e){box.innerHTML=e.message;}}
+async function consultarSolicitudFolio(){
+  const folio=$('sol-status-folio').value.trim();
+  if(!folio){toast('Ingresa el folio','err');return;}
+  const box=$('sol-status-result');box.innerHTML='<div class="card" style="padding:18px;text-align:center">Consultando…</div>';
+  try{
+    const r=await api({action:'getRequestStatusByFolio',folio});
+    if(!r.success){box.innerHTML=`<div class="card" style="padding:18px;color:#B91C1C">${r.error}</div>`;return;}
+    const s=r.request,rej=String(s.estatus||'').includes('Rechazado'),survey=s.estatus==='Pendiente de encuesta de satisfacción';
+    box.innerHTML=`<div class="card" style="padding:18px">
+      <div style="display:flex;justify-content:space-between;gap:8px"><b class="mono">${s.folio}</b>${estatusBadge(s.estatus)}</div>
+      <div style="font-size:.82rem;line-height:1.7;margin-top:10px"><div><b>Técnico:</b> ${s.tecnico||'Pendiente de asignación'}</div><div><b>Tipo:</b> ${s.tipoSolicitud||'—'}</div></div>
+      ${rej?`<div style="padding:11px;background:#FEF2F2;border:1px solid #FCA5A5;border-radius:9px;margin-top:12px"><b>Motivo del rechazo</b><br>${s.motivoRechazo||'Sin comentario'}</div>`:''}
+      ${survey?renderSatisfactionSurvey(s.folio):''}
+      ${s.estatus==='Cerrada sin encuesta de satisfacción'?'<div style="padding:10px;background:#F8FAFC;border-radius:8px;margin-top:12px">Cerrada automáticamente sin encuesta de satisfacción.</div>':''}
+      ${s.promedioSatisfaccion?`<div style="margin-top:12px;padding:10px;background:#F0FDF4;border-radius:8px"><b>Encuesta registrada:</b> ${Number(s.promedioSatisfaccion).toFixed(2)} / 5</div>`:''}
+    </div>`;
+  }catch(e){box.innerHTML=`<div class="card" style="padding:18px;color:#B91C1C">${e.message}</div>`;}
+}
+function renderSatisfactionSurvey(folio){
+  const row=(id,label)=>`<div style="margin:12px 0"><div style="font-size:.78rem;font-weight:700;margin-bottom:6px">${label}</div><div id="${id}" style="display:flex;gap:5px">${[1,2,3,4,5].map(n=>`<button type="button" class="btn-g sat-star" data-group="${id}" data-value="${n}" onclick="selectSatisfaction('${id}',${n})" style="padding:7px 10px">★ ${n}</button>`).join('')}</div><input type="hidden" id="${id}-value"></div>`;
+  return `<div style="margin-top:14px;padding:14px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px"><h4 style="margin:0 0 6px">Encuesta de satisfacción</h4><p style="font-size:.74rem;color:#64748B;margin:0">Califica de 1 a 5. Si alguna respuesta es 1 o 2, el comentario será obligatorio y la solicitud regresará a Ingeniería.</p>${row('sat-tiempo','Tiempo de ejecución')}${row('sat-calidad','Calidad del trabajo')}${row('sat-actitud','Actitud del servicio')}<textarea id="sat-comentario" class="inp" rows="3" placeholder="Comentarios / observaciones"></textarea><button class="btn-p" style="margin-top:10px" onclick="submitSatisfaction('${folio}')">Enviar encuesta</button></div>`;
+}
+function selectSatisfaction(group,value){
+  $(group+'-value').value=value;
+  document.querySelectorAll(`[data-group="${group}"]`).forEach(b=>{b.style.background=Number(b.dataset.value)<=value?'#FEF3C7':'';b.style.borderColor=Number(b.dataset.value)<=value?'#F59E0B':'';});
+}
+async function submitSatisfaction(folio){
+  const tiempo=Number($('sat-tiempo-value').value),calidad=Number($('sat-calidad-value').value),actitud=Number($('sat-actitud-value').value),comentario=$('sat-comentario').value.trim();
+  if(!tiempo||!calidad||!actitud){toast('Califica los tres criterios','err');return;}
+  if(Math.min(tiempo,calidad,actitud)<=2&&!comentario){toast('Con una calificación de 1 o 2 el comentario es obligatorio','err');return;}
+  const r=await api({action:'submitSatisfactionSurvey',folio,tiempo,calidad,actitud,comentario});
+  if(r.success){toast(r.requiereRevision?'Encuesta registrada. Se envió a Ingeniería para revisión.':'Encuesta registrada. Gracias.');consultarSolicitudFolio();}else toast(r.error||'Error','err');
+}
 async function confirmarSolicitudUsuario(folio){const r=await api({action:'confirmRequestByFolio',folio});if(r.success){toast('Trabajo confirmado');consultarSolicitudFolio();}else toast(r.error,'err');}
 function mostrarInconformidadSolicitud(folio){$('sol-confirm-extra').innerHTML=`<textarea id="sol-inconformidad-coment" class="inp" rows="3" placeholder="Describe la inconformidad"></textarea><button class="btn-g" style="margin-top:8px" onclick="enviarInconformidadSolicitud('${folio}')">Enviar a Ingeniería</button>`;}
 async function enviarInconformidadSolicitud(folio){const comentario=$('sol-inconformidad-coment').value.trim();if(!comentario){toast('Describe la inconformidad','err');return;}const r=await api({action:'reportRequestIssueByFolio',folio,comentario});if(r.success){toast('Enviado a Ingeniería');consultarSolicitudFolio();}else toast(r.error,'err');}
@@ -2981,14 +3022,51 @@ function resetSolicitud() {
 }
 
 // ── Solicitud de Compra ──────────────────────────────────────
-function initCompraForm() {
-  const today = new Date().toISOString().slice(0,10);
-  $('c-fecha').value = today;
-  if (SESSION) {
-    $('c-nombre').value = SESSION.user.nombre;
-    $('c-nombre-display').querySelector('span').textContent = SESSION.user.nombre + ' (' + (ROL_PUESTO[SESSION.user.rol]||SESSION.user.rol) + ')';
+let COMPRA_INV_DATA=[], MIS_COMPRAS=[];
+async function initCompraForm() {
+  const today=new Date().toISOString().slice(0,10);
+  $('c-fecha').value=today;
+  if(SESSION){
+    $('c-nombre').value=SESSION.user.nombre;
+    $('c-nombre-display').querySelector('span').textContent=SESSION.user.nombre+' ('+(ROL_PUESTO[SESSION.user.rol]||SESSION.user.rol)+')';
   }
   $('c-unidad').innerHTML='<option value="">— Selecciona —</option>'+UNIDADES_COMPRA.map(u=>`<option>${u}</option>`).join('');
+  await loadCompraInventory();
+}
+async function loadCompraInventory(){
+  try{
+    const r=await api({action:'getInventario',token:SESSION.token});
+    if(!r.success)return;
+    COMPRA_INV_DATA=r.items||[];
+    $('c-inventario').innerHTML='<option value="">— Selecciona del inventario —</option>'+COMPRA_INV_DATA.map(x=>`<option value="${x.id}">${x.codigo||''} — ${x.descripcion||''}</option>`).join('')+'<option value="__NUEVO__">➕ No se encuentra en inventario / Solicitar alta</option>';
+  }catch(e){}
+}
+function compraInventarioChange(){
+  const id=$('c-inventario').value,isNew=id==='__NUEVO__',item=COMPRA_INV_DATA.find(x=>String(x.id)===String(id));
+  $('c-material-nuevo-wrap').style.display=isNew?'':'none';
+  $('c-inventario-info').style.display=item?'':'none';
+  if(item){
+    $('c-inventario-info').innerHTML=`<b>${item.descripcion}</b><br>Código: ${item.codigo||'—'} · Ubicación: ${item.ubicacionGaveta||'—'} · Stock: ${item.stockActual??'—'} ${item.unidad||''}`;
+    $('c-desc').value=item.descripcion||'';
+    if(item.unidad) $('c-unidad').value=item.unidad;
+  }else if(!isNew){$('c-desc').value='';}
+}
+function showCompraTab(tab){
+  const n=tab==='new';$('compra-new-panel').style.display=n?'':'none';$('compra-status-panel').style.display=n?'none':'';$('compra-tab-new').className=n?'btn-p':'btn-g';$('compra-tab-status').className=n?'btn-g':'btn-p';
+  if(!n) loadMisCompras();
+}
+async function loadMisCompras(){
+  const r=await api({action:'getMisCompras',token:SESSION.token});
+  if(!r.success){toast(r.error||'No se pudieron cargar las compras','err');return;}
+  MIS_COMPRAS=r.compras||[];renderMisCompras();
+  const unread=MIS_COMPRAS.filter(x=>String(x.notificacionLeida||'').toUpperCase()!=='TRUE'&&x.notificacionSolicitante);
+  $('compra-notice').innerHTML=unread.length?`<div style="padding:12px;background:#FEF2F2;border:1px solid #FCA5A5;border-radius:10px;margin-bottom:10px"><b>Tienes ${unread.length} notificación(es)</b><br>${unread.map(x=>`${x.folio}: ${x.notificacionSolicitante}`).join('<br>')}</div>`:'';
+  if(unread.length) api({action:'markCompraNotificationsRead',token:SESSION.token}).catch(()=>{});
+}
+function renderMisCompras(){
+  const f=$('compra-status-filter')?.value||'';
+  const rows=MIS_COMPRAS.filter(r=>!f||(f==='Pendiente'&&String(r.estatus).includes('Pendiente'))||(f==='Aprobada'&&String(r.estatus).includes('Autorizada'))||(f==='Rechazada'&&String(r.estatus).includes('Rechazada'))||(f==='Compra'&&['En cotización','Ordenada'].includes(r.estatus))||(f==='Recibida'&&r.estatus==='Recibida'));
+  $('compra-status-list').innerHTML=rows.length?rows.map(r=>`<div class="card" style="padding:15px"><div style="display:flex;justify-content:space-between;gap:8px"><b class="mono">${r.folio}</b>${estatusBadge(r.estatus)}</div><div style="font-size:.8rem;margin-top:8px"><b>${r.descripcion||r.materialNuevoNombre||'—'}</b><br>Cantidad: ${r.cantidad||'—'} ${r.unidad||''}</div>${String(r.estatus).includes('Rechazada')?`<div style="margin-top:10px;padding:9px;background:#FEF2F2;border-radius:8px"><b>Motivo:</b> ${r.motivoRechazo||r.notificacionSolicitante||'Sin comentario'}</div>`:''}${r.altaInventarioEstatus==='Pendiente alta'?'<div style="margin-top:8px;font-size:.73rem;color:#92400E">Material nuevo: Pendiente de alta en inventario</div>':''}</div>`).join(''):'<div class="card" style="padding:22px;text-align:center;color:#94A3B8">No hay solicitudes para este filtro.</div>';
 }
 
 let selPrioCompra = '';
@@ -3001,55 +3079,27 @@ function selectPrioCompra(p) {
 }
 
 async function submitCompra() {
-  if (!SESSION) { toast('Tu sesión expiró. Inicia sesión de nuevo.','err'); showView('login'); return; }
-  if (!['tecnico','ingeniero'].includes(SESSION.user.rol)) {
-    toast('Solo técnicos e ingenieros Facilities pueden generar solicitudes de compra.','err'); return;
-  }
-  const fecha     = $('c-fecha').value;
-  const prioridad = $('c-prioridad').value;
-  const desc      = $('c-desc').value.trim();
-  const cantidad  = $('c-cantidad').value;
-  const unidad    = $('c-unidad').value;
-  const fechaReq  = $('c-fecha-req').value;
-  const proposito = $('c-proposito').value.trim();
-  const fotoFile  = $('c-foto').files[0];
-
-  if (!fecha||!prioridad||!desc||!cantidad||!unidad||!fechaReq||!proposito) {
-    toast('Completa todos los campos obligatorios','err'); return;
-  }
-  if (!fotoFile) { toast('Adjunta una fotografía de referencia','err'); return; }
-
-  const btn=$('btn-compra-submit');
-  btn.disabled=true; btn.innerHTML='<i class="fas fa-spinner fa-spin" style="margin-right:8px"></i>Enviando…';
-
-  let fotoBase64='', fotoName='';
-  if (fotoFile.size > 5*1024*1024) {
-    toast('La foto supera 5 MB. Comprime la imagen.','err');
-    btn.disabled=false; btn.innerHTML='<i class="fas fa-paper-plane" style="margin-right:8px"></i>Enviar Solicitud de Compra';
-    return;
-  }
-  fotoBase64 = await fileToBase64(fotoFile);
-  fotoName   = fotoFile.name;
-
-  try {
-    const res = await api({action:'submitCompra', token:SESSION.token, fecha, prioridad,
-      descripcion:desc, cantidad, unidad, fechaRequerida:fechaReq, proposito, fotoBase64, fotoName});
-    if (res.success) {
-      $('compra-folio').textContent=res.folio;
-      $('compra-form').style.display='none';
-      $('compra-success').style.display='';
-    } else toast(res.error||'Error al enviar','err');
-  } catch(e) { toast('Error de conexión: '+e.message,'err'); }
-
-  btn.disabled=false; btn.innerHTML='<i class="fas fa-paper-plane" style="margin-right:8px"></i>Enviar Solicitud de Compra';
+  if(!SESSION){toast('Tu sesión expiró.','err');showView('login');return;}
+  if(!['tecnico','ingeniero'].includes(SESSION.user.rol)){toast('Solo técnicos e ingenieros Facilities pueden generar solicitudes de compra.','err');return;}
+  const fecha=$('c-fecha').value,invId=$('c-inventario').value,materialNuevo=$('c-material-nuevo').value.trim(),desc=$('c-desc').value.trim(),cantidad=$('c-cantidad').value,unidad=$('c-unidad').value,fechaReq=$('c-fecha-req').value,proposito=$('c-proposito').value.trim(),fotoFile=$('c-foto').files[0];
+  if(!fecha||!invId||!desc||!cantidad||!unidad||!fechaReq||!proposito){toast('Completa todos los campos obligatorios','err');return;}
+  if(invId==='__NUEVO__'&&!materialNuevo){toast('Indica el nombre provisional del material nuevo','err');return;}
+  if(!fotoFile){toast('Adjunta una fotografía de referencia','err');return;}
+  if(fotoFile.size>5*1024*1024){toast('La foto supera 5 MB.','err');return;}
+  const btn=$('btn-compra-submit');btn.disabled=true;btn.innerHTML='<i class="fas fa-spinner fa-spin"></i> Enviando…';
+  try{
+    const fotoBase64=await fileToBase64(fotoFile);
+    const res=await api({action:'submitCompra',token:SESSION.token,fecha,inventarioId:invId==='__NUEVO__'?'':invId,materialOrigen:invId==='__NUEVO__'?'NUEVO':'INVENTARIO',materialNuevoNombre:materialNuevo,descripcion:desc,cantidad,unidad,fechaRequerida:fechaReq,proposito,fotoBase64,fotoName:fotoFile.name});
+    if(res.success){$('compra-folio').textContent=res.folio;$('compra-form').style.display='none';$('compra-success').style.display='';}else toast(res.error||'Error','err');
+  }catch(e){toast('Error de conexión: '+e.message,'err');}
+  finally{btn.disabled=false;btn.innerHTML='<i class="fas fa-paper-plane" style="margin-right:8px"></i>Enviar Solicitud de Compra';}
 }
 
 function resetCompra() {
-  $('compra-form').style.display=''; $('compra-success').style.display='none';
-  ['c-desc','c-cantidad','c-fecha-req','c-proposito'].forEach(id=>$(id).value='');
-  $('c-nombre').value=''; $('c-unidad').value=''; $('c-prioridad').value=''; selPrioCompra='';
-  $('c-foto').value='';
-  document.querySelectorAll('#view-compra .prio-btn').forEach(b=>b.className='prio-btn');
+  $('compra-form').style.display='';$('compra-success').style.display='none';
+  ['c-desc','c-cantidad','c-fecha-req','c-proposito','c-material-nuevo'].forEach(id=>{if($(id))$(id).value='';});
+  $('c-inventario').value='';$('c-unidad').value='';$('c-foto').value='';
+  $('c-material-nuevo-wrap').style.display='none';$('c-inventario-info').style.display='none';
   $('c-fecha').value=new Date().toISOString().slice(0,10);
 }
 
@@ -3506,37 +3556,44 @@ async function reanudarActividad(id){const r=await api({action:'reanudarActivida
 
 function openActividadEspontaneaModal() {
   if (!SESSION) { showView('login'); return; }
-  $('act-nueva-desc').value = '';
-  $('act-nueva-tipo').value = '';
-  $('act-nueva-foto').value = '';
-  $('modal-act-nueva').style.display = 'flex';
+  $('act-nueva-desc').value='';
+  $('act-nueva-tipo').value='';
+  $('act-nueva-foto').value='';
+  if($('act-nueva-folio')) $('act-nueva-folio').value='';
+  document.querySelectorAll('input[name="act-folio-mode"]').forEach(r=>r.checked=false);
+  if($('act-folio-wrap')) $('act-folio-wrap').style.display='none';
+  $('modal-act-nueva').style.display='flex';
+}
+function toggleActividadFolio(){
+  const mode=document.querySelector('input[name="act-folio-mode"]:checked')?.value||'';
+  $('act-folio-wrap').style.display=mode==='SI'?'':'none';
+  if(mode!=='SI') $('act-nueva-folio').value='';
 }
 
 async function confirmActividadEspontanea() {
-  const descripcion = $('act-nueva-desc').value.trim();
-  const tipo = $('act-nueva-tipo').value.trim();
-  const fotoFile = $('act-nueva-foto').files[0];
+  const descripcion=$('act-nueva-desc').value.trim();
+  const tipo=$('act-nueva-tipo').value.trim();
+  const fotoFile=$('act-nueva-foto').files[0];
+  const folioMode=document.querySelector('input[name="act-folio-mode"]:checked')?.value||'';
+  const folio=folioMode==='SI'?$('act-nueva-folio').value.trim():'';
 
-  if (!descripcion) { toast('Describe la actividad que vas a realizar','err'); return; }
-  if (!fotoFile) { toast('Adjunta la evidencia fotográfica','err'); return; }
-  if (fotoFile.size > 5*1024*1024) { toast('La foto supera 5 MB. Comprime la imagen.','err'); return; }
+  if(!folioMode){toast('Indica si la actividad es con folio o sin folio','err');return;}
+  if(folioMode==='SI'&&!folio){toast('Captura el número de folio','err');return;}
+  if(!descripcion){toast('Describe la actividad que vas a realizar','err');return;}
+  if(!fotoFile){toast('Adjunta la evidencia fotográfica','err');return;}
+  if(fotoFile.size>5*1024*1024){toast('La foto supera 5 MB. Comprime la imagen.','err');return;}
 
-  const btn = $('btn-act-nueva-confirm');
-  btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin" style="margin-right:7px"></i>Guardando…';
-
-  const fotoBase64 = await fileToBase64(fotoFile);
-  const fotoName   = fotoFile.name;
-
-  try {
-    const res = await api({action:'crearActividadEspontanea', token:SESSION.token, descripcion, tipo, fotoBase64, fotoName});
-    if (res.success) {
-      toast('Actividad espontánea iniciada — folio ' + res.folio);
-      closeModal('modal-act-nueva');
-      loadMisActividades();
-    } else toast(res.error||'Error','err');
-  } catch(e) { toast('Error de conexión: '+e.message,'err'); }
-
-  btn.disabled = false; btn.innerHTML = '<i class="fas fa-play" style="margin-right:7px"></i>Iniciar Ahora';
+  const btn=$('btn-act-nueva-confirm');
+  btn.disabled=true;btn.innerHTML='<i class="fas fa-spinner fa-spin" style="margin-right:7px"></i>Guardando…';
+  try{
+    const fotoBase64=await fileToBase64(fotoFile),fotoName=fotoFile.name;
+    const res=await api({action:'crearActividadEspontanea',token:SESSION.token,descripcion,tipo,folioMode,folio,fotoBase64,fotoName});
+    if(res.success){
+      toast(res.esApoyo?'Apoyo registrado en folio '+res.folio:'Actividad espontánea iniciada — folio '+res.folio);
+      closeModal('modal-act-nueva');loadMisActividades();
+    }else toast(res.error||'Error','err');
+  }catch(e){toast('Error de conexión: '+e.message,'err');}
+  finally{btn.disabled=false;btn.innerHTML='<i class="fas fa-play" style="margin-right:7px"></i>Iniciar Ahora';}
 }
 
 function fmtDateTime(iso) {
@@ -3572,20 +3629,16 @@ async function loadInventarioTec() {
 }
 
 function renderInventarioCatalog() {
-  const tbody = $('inv-tbody');
-  if (!INV_DATA.length) {
-    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:32px;color:#94A3B8">El catálogo de inventario está vacío. Pide a Facilities que lo configure en Google Sheets.</td></tr>';
-    return;
-  }
-  tbody.innerHTML = INV_DATA.map(it => `
-    <tr style="${it.bajoMinimo?'background:#FEF2F2':it.sobreMaximo?'background:#FFFBEB':''}">
-      <td class="mono" style="font-size:.78rem;font-weight:700;color:${it.bajoMinimo?'#B91C1C':'#0284C7'}">${it.codigo||'—'}</td>
-      <td style="font-size:.82rem;color:#334155">${it.descripcion||'—'}</td>
-      <td style="font-size:.78rem;color:#64748B">${it.ubicacionGaveta||'—'}</td>
-      <td style="text-align:center;font-weight:700;color:${it.bajoMinimo?'#B91C1C':it.sobreMaximo?'#92400E':'var(--navy)'}">${it.stockActual} ${it.unidad||''}</td>
-      <td style="text-align:center;color:#94A3B8">${it.stockMinimoValido?it.stockMinimo:'—'}</td>
-      <td style="text-align:center"><button class="btn-g" style="padding:5px 9px" onclick='openInventoryQR(${JSON.stringify(it)})'><i class="fas fa-qrcode"></i></button></td>
-    </tr>`).join('');
+  const sel=$('inv-catalog-select');
+  if(!sel)return;
+  sel.innerHTML='<option value="">— Selecciona material / refacción —</option>'+INV_DATA.map(it=>`<option value="${it.id}">${it.codigo||''} — ${it.descripcion||''}</option>`).join('');
+  if($('inv-catalog-detail')){$('inv-catalog-detail').style.display='none';$('inv-catalog-detail').innerHTML='';}
+}
+function renderInventarioSeleccionado(){
+  const id=$('inv-catalog-select').value,item=INV_DATA.find(x=>String(x.id)===String(id)),box=$('inv-catalog-detail');
+  if(!item){box.style.display='none';return;}
+  box.style.display='';
+  box.innerHTML=`<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;font-size:.8rem"><div><b>Código</b><br>${item.codigo||'—'}</div><div><b>Descripción</b><br>${item.descripcion||'—'}</div><div><b>Ubicación</b><br>${item.ubicacionGaveta||'—'}</div><div><b>Stock</b><br>${item.stockActual??'—'} ${item.unidad||''}</div><div><b>Mínimo</b><br>${item.stockMinimo??'—'}</div><div><b>Máximo</b><br>${item.stockMaximo??'—'}</div></div><button class="btn-g" style="margin-top:10px" onclick='openInventoryQR(${JSON.stringify(item)})'><i class="fas fa-qrcode" style="margin-right:5px"></i>Ver QR</button>`;
 }
 function invRefaccionChange() {
   const id = $('inv-refaccion').value;
