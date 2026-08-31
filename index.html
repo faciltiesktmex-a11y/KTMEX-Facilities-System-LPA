@@ -2358,63 +2358,60 @@ function toast(msg, type='ok') {
 let PENDING_VIEW = null; // vista a la que regresar después de iniciar sesión
 
 function configureRoleUI() {
-  const role = SESSION?.user?.rol || '';
-  const ids = ['nav-sol','nav-lpa','nav-compra','nav-act','nav-inv','nav-recepcion','nav-electricas','nav-admin'];
-  ids.forEach(id => { if ($(id)) $(id).style.display=''; });
+  const role=SESSION?.user?.rol||'';
+  const ids=['nav-sol','nav-lpa','nav-compra','nav-act','nav-inv','nav-recepcion','nav-electricas','nav-admin'];
+  ids.forEach(id=>{if($(id))$(id).style.display='';});
 
-  if (role === 'lpa') {
-    // Auditor LPA Quality: acceso únicamente al módulo LPA Quality.
-    ['nav-sol','nav-compra','nav-act','nav-inv','nav-recepcion','nav-electricas','nav-admin'].forEach(id => { if($(id)) $(id).style.display='none'; });
-    if ($('nav-lpa')) $('nav-lpa').style.display='';
-  } else if (role === 'compras') {
-    // Compras: únicamente Solicitudes de Trabajo + Panel de Compras.
-    ['nav-lpa','nav-act','nav-inv','nav-recepcion','nav-electricas','nav-admin'].forEach(id => { if($(id)) $(id).style.display='none'; });
-    if ($('nav-compra')) $('nav-compra').innerHTML='<i class="fas fa-cart-shopping" style="margin-right:5px"></i>'+uiText('Panel Compras');
-  } else {
-    if ($('nav-compra')) $('nav-compra').innerHTML='<i class="fas fa-cart-shopping" style="margin-right:5px"></i>'+uiText('Compras');
-    if ($('nav-compra')) $('nav-compra').style.display = (role==='tecnico' || role==='ingeniero' || !SESSION) ? '' : 'none';
-    if (role !== 'tecnico' && $('nav-recepcion')) $('nav-recepcion').style.display='none';
-    if (!SESSION && $('nav-recepcion')) $('nav-recepcion').style.display='none';
-    if ($('nav-electricas')) $('nav-electricas').style.display = (role==='tecnico' || role==='ingeniero') ? '' : 'none';
-    if (role==='tecnico' && $('nav-admin')) $('nav-admin').style.display = hasAdminPrivilege() ? '' : 'none';
+  if(role==='manager'){
+    // Manager works only from the administrative dashboard.
+    ['nav-sol','nav-lpa','nav-compra','nav-act','nav-inv','nav-recepcion','nav-electricas'].forEach(id=>{if($(id))$(id).style.display='none';});
+    if($('nav-admin')){
+      $('nav-admin').style.display='';
+      $('nav-admin').innerHTML='<i class="fas fa-gauge" style="margin-right:5px"></i>Dashboard';
+    }
+  }else if(role==='lpa'){
+    ['nav-sol','nav-compra','nav-act','nav-inv','nav-recepcion','nav-electricas','nav-admin'].forEach(id=>{if($(id))$(id).style.display='none';});
+    if($('nav-lpa'))$('nav-lpa').style.display='';
+  }else if(role==='compras'){
+    ['nav-lpa','nav-act','nav-inv','nav-recepcion','nav-electricas','nav-admin'].forEach(id=>{if($(id))$(id).style.display='none';});
+    if($('nav-compra'))$('nav-compra').innerHTML='<i class="fas fa-cart-shopping" style="margin-right:5px"></i>'+uiText('Panel Compras');
+  }else{
+    if($('nav-compra'))$('nav-compra').innerHTML='<i class="fas fa-cart-shopping" style="margin-right:5px"></i>'+uiText('Compras');
+    if($('nav-compra'))$('nav-compra').style.display=(role==='tecnico'||role==='ingeniero'||!SESSION)?'':'none';
+    if(role!=='tecnico'&&$('nav-recepcion'))$('nav-recepcion').style.display='none';
+    if(!SESSION&&$('nav-recepcion'))$('nav-recepcion').style.display='none';
+    if($('nav-electricas'))$('nav-electricas').style.display=(role==='tecnico'||role==='ingeniero')?'':'none';
+    if(role==='tecnico'&&$('nav-admin'))$('nav-admin').style.display=hasAdminPrivilege()?'':'none';
   }
+  configureManagerDashboardTabs();
   setTimeout(()=>{applyLanguage();},0);
 }
 
 function roleCanView(v) {
-  if (!SESSION) return true;
-  const role = SESSION.user.rol;
-
-  if (role === 'lpa') {
-    return ['home','lpa-select','lpa-quality','lpa-quality-form','login'].includes(v);
+  if(!SESSION)return true;
+  const role=SESSION.user.rol;
+  if(role==='manager')return ['admin','login'].includes(v);
+  if(role==='lpa')return ['home','lpa-select','lpa-quality','lpa-quality-form','login'].includes(v);
+  if(role==='compras')return ['home','solicitud','compras-rol','login'].includes(v);
+  if(v==='electricas'&&!['tecnico','ingeniero'].includes(role))return false;
+  if(role==='tecnico'){
+    if(v==='admin')return hasAdminPrivilege();
+    return v!=='compras-rol';
   }
-
-  if (role === 'compras') {
-    return ['home','solicitud','compras-rol','login'].includes(v);
-  }
-
-  if (v === 'electricas' && !['tecnico','ingeniero'].includes(role)) return false;
-
-  if (role === 'tecnico') {
-    if (v === 'admin') return hasAdminPrivilege();
-    return v !== 'compras-rol';
-  }
-
   return true;
 }
 
 function showView(v) {
-  if (!roleCanView(v)) {
+  if(!roleCanView(v)){
     toast('Tu usuario no tiene permiso para acceder a esta sección.','err');
-    v = SESSION?.user?.rol === 'compras' ? 'compras-rol' : 'home';
+    if(SESSION?.user?.rol==='manager')v='admin';
+    else v=SESSION?.user?.rol==='compras'?'compras-rol':'home';
   }
-
   ['home','solicitud','compra','lpa-select','lpa-form','lpa-quality','lpa-quality-form','actividades','inventario','recepcion-qr','electricas','compras-rol','login','admin'].forEach(x=>{
-    const el=$('view-'+x); if(el) el.style.display='none';
+    const el=$('view-'+x);if(el)el.style.display='none';
   });
-  const target=$('view-'+v);
-  if(target) target.style.display='';
-  $('btn-logout').style.display = SESSION?'':'none';
+  const target=$('view-'+v);if(target)target.style.display='';
+  $('btn-logout').style.display=SESSION?'':'none';
   configureRoleUI();
 }
 
@@ -3940,6 +3937,12 @@ async function registrarEntradaQR() {
 }
 
 // ── Admin ────────────────────────────────────────────────────
+function configureManagerDashboardTabs(){
+  if(SESSION?.user?.rol!=='manager')return;
+  ['tab-lpa','tab-acc','tab-inv'].forEach(id=>{if($(id))$(id).style.display='none';});
+  if($('tab-sol'))$('tab-sol').style.display='';
+  if($('tab-compra'))$('tab-compra').style.display='';
+}
 function switchTab(tab) {
   ['sol','compra','lpa','acc','inv'].forEach(t=>{
     $('tab-'+t).classList.toggle('active',t===tab);
@@ -3954,13 +3957,25 @@ function switchTab(tab) {
 async function refreshAdmin() {
   if(!SESSION){showView('login');return;}
   const role=SESSION.user.rol;
-  await Promise.allSettled([loadSolicitudes(),loadCompras(),loadAdminInventario()]);
-  // Managers enter directly to the queue that actually requires their approval.
+  const results=await Promise.allSettled([loadSolicitudes(),loadCompras(),loadAdminInventario()]);
   if(role==='manager'){
-    const workPending=SOL_DATA.filter(r=>r.estatus==='Pendiente de Manager').length;
-    const buyPending=COMPRA_DATA.filter(r=>r.estatus==='Pendiente de Manager').length;
-    if(workPending>0){switchTab('sol');if($('fs-est')){$('fs-est').value='Pendiente de Manager';renderSolicitudes();}}
-    else if(buyPending>0){switchTab('compra');if($('fc-est')){$('fc-est').value='Pendiente de Manager';renderCompras();}}
+    // Keep manager fixed on dashboard and on the appropriate approval queue.
+    const workPending=SOL_DATA.filter(r=>String(r.estatus||'').trim()==='Pendiente de Manager').length;
+    const buyPending=COMPRA_DATA.filter(r=>String(r.estatus||'').trim()==='Pendiente de Manager').length;
+    if(workPending>0){
+      switchTab('sol');
+      if($('fs-est'))$('fs-est').value='';
+      if($('fs-search'))$('fs-search').value='';
+      if($('fs-depto'))$('fs-depto').value='';
+      renderSolicitudes();
+    }else if(buyPending>0){
+      switchTab('compra');
+      if($('fc-est'))$('fc-est').value='Pendiente de Manager';
+      renderCompras();
+    }else{
+      switchTab('sol');
+      renderSolicitudes();
+    }
   }
 }
 
@@ -4128,7 +4143,10 @@ const estatusBadge = s => {
 };
 
 function renderSolicitudes() {
-  const q=$('fs-search').value.toLowerCase(), fe=$('fs-est').value, fd=$('fs-depto').value;
+  const isManager=SESSION?.user?.rol==='manager';
+  const q=isManager?'':($('fs-search')?.value||'').toLowerCase();
+  const fe=isManager?'':($('fs-est')?.value||'');
+  const fd=isManager?'':($('fs-depto')?.value||'');
   const list=SOL_DATA.filter(r=>
     (!q||[r.folio,r.nombre,r.departamento,r.tipoSolicitud].some(v=>(v||'').toLowerCase().includes(q)))&&
     (!fe||r.estatus===fe)&&(!fd||r.departamento===fd)
@@ -4145,15 +4163,10 @@ function renderSolicitudes() {
       <td style="color:#64748B;white-space:nowrap">${fmtDate(r.fecha)}</td>
       <td style="font-weight:500;color:var(--navy)">${r.nombre||'—'}</td>
       <td><span style="background:#F1F5F9;color:#475569;padding:2px 8px;border-radius:6px;font-size:.72rem;font-weight:600">${r.departamento||'—'}</span></td>
-      <td style="color:#64748B;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${(r.tipoSolicitud||'').startsWith('Espontánea')?'<i class="fas fa-bolt" style="color:#7C3AED;margin-right:4px" title="Actividad espontánea"></i>':''}${r.tipoSolicitud||'—'}</td>
+      <td style="color:#64748B;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.tipoSolicitud||'—'}</td>
       <td>${estatusBadge(r.estatus)}</td>
       <td style="font-size:.76rem;color:#64748B">${r.tecnico||'<span style="color:#CBD5E1">'+uiText('Sin asignar')+'</span>'}</td>
-      <td style="text-align:center">
-        <button onclick="event.stopPropagation();openSolicitudModal('${r.id}')"
-          style="width:28px;height:28px;background:#EFF6FF;border:none;border-radius:7px;cursor:pointer;color:#2563EB">
-          <i class="fas fa-pen-to-square" style="font-size:.72rem"></i>
-        </button>
-      </td>
+      <td style="text-align:center"><button onclick="event.stopPropagation();openSolicitudModal('${r.id}')" style="width:28px;height:28px;background:#EFF6FF;border:none;border-radius:7px;cursor:pointer;color:#2563EB"><i class="fas fa-pen-to-square" style="font-size:.72rem"></i></button></td>
     </tr>`).join('');
 }
 
