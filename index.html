@@ -4182,40 +4182,32 @@ function renderManagerApprovalQueue(){
   if(!box||!tbody)return;
   if(SESSION?.user?.rol!=='manager'){box.style.display='none';return;}
   box.style.display='';
-
-  const rows=(Array.isArray(SOL_DATA)?SOL_DATA:[]).filter(r=>{
-    const s=String(r.estatus||'').trim().toLowerCase();
-    const hasIng=String(r.authIngNombre||'').trim()!=='';
-    const hasMgr=String(r.authMgrNombre||'').trim()!=='';
-    const statusPending=s==='pendiente de manager'||s==='pendiente manager'||(s.includes('manager')&&s.includes('pendiente'));
-    const workflowPending=hasIng&&!hasMgr&&!s.includes('rechaz')&&!s.includes('cerrad')&&!s.includes('asignado')&&!s.includes('ejecución');
-    return statusPending||workflowPending;
-  }).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
-
+  const rows=(Array.isArray(SOL_DATA)?SOL_DATA:[])
+    .filter(r=>String(r.estatus||'').trim()==='Pendiente de Manager')
+    .sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
   if(count)count.textContent=rows.length+' pendiente'+(rows.length===1?'':'s');
   if(!rows.length){
-    tbody.innerHTML='<tr><td colspan="7" style="text-align:center;padding:28px;color:#64748B"><i class="fas fa-circle-check" style="color:#16A34A;margin-right:7px"></i>No hay solicitudes de trabajo pendientes de aprobación del Manager.</td></tr>';
+    tbody.innerHTML='<tr><td colspan="7" style="text-align:center;padding:28px;color:#64748B"><i class="fas fa-circle-check" style="color:#16A34A;margin-right:7px"></i>'+ (LANG==='en'?'No work requests pending Manager approval.':'No hay solicitudes de trabajo pendientes de aprobación del Manager.') +'</td></tr>';
     return;
   }
   tbody.innerHTML=rows.map(r=>`<tr class="tbl-row" onclick="openSolicitudModal('${r.id}')">
     <td><span class="mono" style="font-size:.76rem;font-weight:700;color:#2563EB">${r.folio||'—'}</span></td>
     <td style="white-space:nowrap;color:#64748B">${fmtDate(r.fecha)}</td>
     <td style="font-weight:600;color:var(--navy)">${r.nombre||'—'}</td>
-    <td>${r.departamento||'—'}</td>
-    <td>${r.tipoSolicitud||'—'}</td>
+    <td>${r.departamento||'—'}</td><td>${r.tipoSolicitud||'—'}</td>
     <td>${estatusBadge(r.estatus)}</td>
-    <td style="text-align:center"><button class="btn-p" style="padding:6px 10px" onclick="event.stopPropagation();openSolicitudModal('${r.id}')"><i class="fas fa-eye" style="margin-right:5px"></i>Revisar</button></td>
+    <td style="text-align:center"><button class="btn-p" style="padding:6px 10px" onclick="event.stopPropagation();openSolicitudModal('${r.id}')"><i class="fas fa-eye" style="margin-right:5px"></i>${LANG==='en'?'Review':'Revisar'}</button></td>
   </tr>`).join('');
 }
 function renderSolicitudes() {
-  const isManager=SESSION?.user?.rol==='manager';
-  const q=isManager?'':($('fs-search')?.value||'').toLowerCase();
-  const fe=isManager?'':($('fs-est')?.value||'');
-  const fd=isManager?'':($('fs-depto')?.value||'');
+  const q=($('fs-search')?.value||'').toLowerCase();
+  const fe=$('fs-est')?.value||'';
+  const fd=$('fs-depto')?.value||'';
   const source=Array.isArray(SOL_DATA)?SOL_DATA:[];
   const list=source.filter(r=>
     (!q||[r.folio,r.nombre,r.departamento,r.tipoSolicitud].some(v=>(v||'').toLowerCase().includes(q)))&&
-    (!fe||r.estatus===fe)&&(!fd||r.departamento===fd)
+    (!fe||r.estatus===fe)&&
+    (!fd||r.departamento===fd)
   ).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
 
   const tbody=$('sol-tbody');
@@ -4333,7 +4325,7 @@ function renderAcciones() {
 function openSolicitudModal(id) {
   CUR_SOL=SOL_DATA.find(r=>r.id===id);
   if(!CUR_SOL)return;
-  const r=CUR_SOL;
+  const r=CUR_SOL,rol=SESSION?.user?.rol||'';
 
   $('ms-folio').textContent=r.folio||'—';
   $('ms-fecha').textContent=fmtDate(r.fecha);
@@ -4356,30 +4348,43 @@ function openSolicitudModal(id) {
   else $('ms-foto-wrap').style.display='none';
   $('ms-badges').innerHTML=estatusBadge(r.estatus);
 
-  const rol=SESSION?.user?.rol;
-  const s=String(r.estatus||'').trim().toLowerCase();
-  const hasIng=String(r.authIngNombre||'').trim()!=='';
-  const hasMgr=String(r.authMgrNombre||'').trim()!=='';
-  const managerNeedsApproval=
-    rol==='manager'&&!hasMgr&&(
-      s==='pendiente de manager'||s==='pendiente manager'||
-      (s.includes('manager')&&s.includes('pendiente'))||
-      hasIng
-    );
+  // Flujo estricto:
+  // 1) Ingeniería: solo Aprobar / Rechazar.
+  // 2) Manager: solo Aprobar / Rechazar.
+  // 3) Ingeniería nuevamente: técnico + estatus operativo.
+  const engApproval=rol==='ingeniero'&&r.estatus==='Pendiente de Ingeniería';
+  const mgrApproval=rol==='manager'&&r.estatus==='Pendiente de Manager';
+  const engExecution=rol==='ingeniero'&&[
+    'Aprobado por Manager — Pendiente de asignación',
+    'Asignado a técnico','En ejecución','En espera de refacciones',
+    'Trabajo completado','Pendiente de encuesta de satisfacción'
+  ].includes(r.estatus);
+  const adminExecution=hasAdminPrivilege()&&[
+    'Aprobado por Manager — Pendiente de asignación',
+    'Asignado a técnico','En ejecución','En espera de refacciones',
+    'Trabajo completado','Pendiente de encuesta de satisfacción'
+  ].includes(r.estatus);
 
-  $('sec-auth-ing').style.display=(rol==='ingeniero'&&r.estatus==='Pendiente de Ingeniería')?'':'none';
-  $('sec-auth-mgr').style.display=managerNeedsApproval?'':'none';
+  $('sec-auth-ing').style.display=engApproval?'':'none';
+  $('sec-auth-mgr').style.display=mgrApproval?'':'none';
+  $('sec-asignar-tecnico').style.display=(engExecution||adminExecution)?'':'none';
 
-  // Manager has full Facilities control in this panel.
-  const puedeAsignar=(rol==='manager'||rol==='ingeniero'||hasAdminPrivilege()) &&
-    (rol==='manager'||r.estatus==='Aprobado por Manager — Pendiente de asignación'||r.estatus==='Asignado a técnico'||r.estatus==='En ejecución');
-  $('sec-asignar-tecnico').style.display=puedeAsignar?'':'none';
+  // Manual status is only available after Manager approval, and only to Engineering/admin.
+  const statusWrap=$('ms-estatus')?.closest('div');
+  if(statusWrap)statusWrap.style.display=(engExecution||adminExecution)?'':'none';
+
+  // Facilities comments remain available to Engineering/admin/Manager for traceability.
+  const commentInput=$('ms-comment');
+  if(commentInput)commentInput.disabled=false;
 
   $('ms-tecnico').innerHTML='<option value="">— '+uiText('Sin asignar')+' —</option>'+
     TECNICOS.map(t=>`<option value="${t}" ${r.tecnico===t?'selected':''}>${t}</option>`).join('');
 
   $('ms-estatus').innerHTML='<option value="">— '+uiText('Sin cambio')+' —</option>'+
     ESTATUS_MANUAL.map(st=>`<option value="${st}">${statusLabel(st)}</option>`).join('');
+
+  // Save button only exists during post-manager execution management.
+  $('btn-ms-save').style.display=(engExecution||adminExecution)?'':'none';
 
   $('ms-ing-comentario').value='';
   $('ms-mgr-comentario').value='';
@@ -4481,29 +4486,16 @@ function configureCompraWorkflowUI(r) {
   const authWrap=$('mc-auth-wrap'),statusWrap=$('mc-status-wrap'),saveBtn=$('btn-mc-save');
   authWrap.style.display='none';statusWrap.style.display='none';saveBtn.style.display='none';
 
-  const s=String(r.estatus||'').trim().toLowerCase();
-  const hasIng=String(r.authIngNombre||'').trim()!=='';
-  const hasMgr=String(r.authMgrNombre||'').trim()!=='';
-  const managerNeedsApproval=rol==='manager'&&!hasMgr&&(
-    s==='pendiente de manager'||s==='pendiente manager'||
-    (s.includes('manager')&&s.includes('pendiente'))||hasIng
-  );
-
   if(rol==='ingeniero'&&r.estatus==='Pendiente de Ingeniería'){
     authWrap.style.display='';
     $('mc-auth-title').textContent=LANG==='en'?'First filter — Engineering approval':'Primer filtro — Autorización de Ingeniería';
     $('mc-auth-ok').onclick=()=>compraAuthAction('ing_aprueba');
     $('mc-auth-reject').onclick=()=>compraAuthAction('ing_rechaza');
-  }else if(managerNeedsApproval){
+  }else if(rol==='manager'&&r.estatus==='Pendiente de Manager'){
     authWrap.style.display='';
     $('mc-auth-title').textContent=LANG==='en'?'Second filter — Manager approval':'Segundo filtro — Autorización de Manager';
     $('mc-auth-ok').onclick=()=>compraAuthAction('mgr_aprueba');
     $('mc-auth-reject').onclick=()=>compraAuthAction('mgr_rechaza');
-  }else if(rol==='manager'){
-    // Manager can still review/update a purchase after approval.
-    statusWrap.style.display='';
-    saveBtn.style.display='';
-    $('mc-estatus').innerHTML=ESTATUS_COMPRA_GESTION.map(st=>`<option value="${st}" ${r.estatus===st?'selected':''}>${statusLabel(st)}</option>`).join('');
   }else if(rol==='compras'){
     statusWrap.style.display='';saveBtn.style.display='';
     $('mc-estatus').innerHTML=ESTATUS_COMPRA_GESTION.map(st=>`<option value="${st}" ${r.estatus===st?'selected':''}>${statusLabel(st)}</option>`).join('');
