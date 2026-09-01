@@ -3991,11 +3991,14 @@ async function refreshAdmin() {
   if(!SESSION){showView('login');return;}
   const role=SESSION.user.rol;
   if(role==='manager'){
+    if($('fs-est'))$('fs-est').value='';
+    if($('fs-search'))$('fs-search').value='';
+    if($('fs-depto'))$('fs-depto').value='';
     if($('manager-approval-box'))$('manager-approval-box').style.display='';
     await Promise.allSettled([loadSolicitudes(),loadCompras(),loadLPA(),loadAcciones()]);
     renderManagerApprovalQueue();
-    // The tab panel is only secondary information. The approval queue above it never hides.
-    switchTab('lpa');
+    switchTab('sol');
+    renderSolicitudes();
     return;
   }
   await Promise.allSettled([loadSolicitudes(),loadCompras(),loadAdminInventario()]);
@@ -4172,15 +4175,18 @@ const estatusBadge = s => {
 function renderManagerApprovalQueue(){
   const box=$('manager-approval-box'),tbody=$('manager-approval-tbody'),count=$('manager-approval-count');
   if(!box||!tbody)return;
-  if(SESSION?.user?.rol!=='manager'){
-    box.style.display='none';
-    return;
-  }
+  if(SESSION?.user?.rol!=='manager'){box.style.display='none';return;}
   box.style.display='';
+
   const rows=(Array.isArray(SOL_DATA)?SOL_DATA:[]).filter(r=>{
     const s=String(r.estatus||'').trim().toLowerCase();
-    return s==='pendiente de manager'||s==='pendiente manager'||(s.includes('manager')&&s.includes('pendiente'));
+    const hasIng=String(r.authIngNombre||'').trim()!=='';
+    const hasMgr=String(r.authMgrNombre||'').trim()!=='';
+    const statusPending=s==='pendiente de manager'||s==='pendiente manager'||(s.includes('manager')&&s.includes('pendiente'));
+    const workflowPending=hasIng&&!hasMgr&&!s.includes('rechaz')&&!s.includes('cerrad')&&!s.includes('asignado')&&!s.includes('ejecución');
+    return statusPending||workflowPending;
   }).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
+
   if(count)count.textContent=rows.length+' pendiente'+(rows.length===1?'':'s');
   if(!rows.length){
     tbody.innerHTML='<tr><td colspan="7" style="text-align:center;padding:28px;color:#64748B"><i class="fas fa-circle-check" style="color:#16A34A;margin-right:7px"></i>No hay solicitudes de trabajo pendientes de aprobación del Manager.</td></tr>';
@@ -4201,7 +4207,8 @@ function renderSolicitudes() {
   const q=isManager?'':($('fs-search')?.value||'').toLowerCase();
   const fe=isManager?'':($('fs-est')?.value||'');
   const fd=isManager?'':($('fs-depto')?.value||'');
-  const list=SOL_DATA.filter(r=>
+  const source=Array.isArray(SOL_DATA)?SOL_DATA:[];
+  const list=source.filter(r=>
     (!q||[r.folio,r.nombre,r.departamento,r.tipoSolicitud].some(v=>(v||'').toLowerCase().includes(q)))&&
     (!fe||r.estatus===fe)&&(!fd||r.departamento===fd)
   ).sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
@@ -4217,7 +4224,7 @@ function renderSolicitudes() {
       <td style="color:#64748B;white-space:nowrap">${fmtDate(r.fecha)}</td>
       <td style="font-weight:500;color:var(--navy)">${r.nombre||'—'}</td>
       <td><span style="background:#F1F5F9;color:#475569;padding:2px 8px;border-radius:6px;font-size:.72rem;font-weight:600">${r.departamento||'—'}</span></td>
-      <td style="color:#64748B;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.tipoSolicitud||'—'}</td>
+      <td style="color:#64748B">${r.tipoSolicitud||'—'}</td>
       <td>${estatusBadge(r.estatus)}</td>
       <td style="font-size:.76rem;color:#64748B">${r.tecnico||'<span style="color:#CBD5E1">'+uiText('Sin asignar')+'</span>'}</td>
       <td style="text-align:center"><button onclick="event.stopPropagation();openSolicitudModal('${r.id}')" style="width:28px;height:28px;background:#EFF6FF;border:none;border-radius:7px;cursor:pointer;color:#2563EB"><i class="fas fa-pen-to-square" style="font-size:.72rem"></i></button></td>
