@@ -2872,12 +2872,17 @@ async function performLogin() {
     }
 
     SESSION={token:String(res.token),user:res.user};
+    if(SESSION.user.rol==='manager'){
+      LANG='en';
+      localStorage.setItem('ktmex_lang','en');
+    }
     saveSession();
     $('log-err').style.display='none';
     $('log-pwd').value='';
     $('btn-logout').style.display='';
     $('nav-admin').innerHTML='<i class="fas fa-gauge" style="margin-right:5px"></i>Dashboard';
     configureRoleUI();
+    if(SESSION.user.rol==='manager') applyLanguage();
 
     const dest=PENDING_VIEW||'admin';
     PENDING_VIEW=null;
@@ -4326,8 +4331,8 @@ function renderAcciones() {
 
 // ── Solicitud Modal ───────────────────────────────────────────
 function openSolicitudModal(id) {
-  CUR_SOL = SOL_DATA.find(r=>r.id===id);
-  if(!CUR_SOL) return;
+  CUR_SOL=SOL_DATA.find(r=>r.id===id);
+  if(!CUR_SOL)return;
   const r=CUR_SOL;
 
   $('ms-folio').textContent=r.folio||'—';
@@ -4338,48 +4343,51 @@ function openSolicitudModal(id) {
   $('ms-gerente').textContent=r.gerente||'—';
   $('ms-tipo').textContent=r.tipoSolicitud||'—';
   $('ms-nueva').textContent=r.esNueva||'—';
-  const mostrarPresupuesto = r.esNueva === 'Si';
-  $('ms-presupuesto-num-wrap').style.display = mostrarPresupuesto ? '' : 'none';
-  $('ms-presupuesto-monto-wrap').style.display = mostrarPresupuesto ? '' : 'none';
-  $('ms-presupuesto-num').textContent = r.presupuestoNumero || '—';
-  const montoPresupuesto = Number(r.presupuestoMonto);
-  $('ms-presupuesto-monto').textContent = r.presupuestoMonto !== '' && r.presupuestoMonto != null && Number.isFinite(montoPresupuesto)
-    ? montoPresupuesto.toLocaleString('es-MX',{style:'currency',currency:'MXN'})
-    : '—';
+  const mostrarPresupuesto=r.esNueva==='Si';
+  $('ms-presupuesto-num-wrap').style.display=mostrarPresupuesto?'':'none';
+  $('ms-presupuesto-monto-wrap').style.display=mostrarPresupuesto?'':'none';
+  $('ms-presupuesto-num').textContent=r.presupuestoNumero||'—';
+  const monto=Number(r.presupuestoMonto);
+  $('ms-presupuesto-monto').textContent=r.presupuestoMonto!==''&&r.presupuestoMonto!=null&&Number.isFinite(monto)
+    ?monto.toLocaleString('es-MX',{style:'currency',currency:'MXN'}):'—';
   $('ms-desc').textContent=r.descripcion||'—';
 
-  // Foto
-  if(r.fotoURL&&r.fotoURL.startsWith('http')){
-    $('ms-foto').href=r.fotoURL; $('ms-foto-wrap').style.display='';
-  } else $('ms-foto-wrap').style.display='none';
-
-  // Badges
+  if(r.fotoURL&&r.fotoURL.startsWith('http')){$('ms-foto').href=r.fotoURL;$('ms-foto-wrap').style.display='';}
+  else $('ms-foto-wrap').style.display='none';
   $('ms-badges').innerHTML=estatusBadge(r.estatus);
 
-  // Auth sections visibility
   const rol=SESSION?.user?.rol;
-  $('sec-auth-ing').style.display=(rol==='ingeniero'&&r.estatus==='Pendiente de Ingeniería')?'':'none';
-  $('sec-auth-mgr').style.display=(rol==='manager'&&r.estatus==='Pendiente de Manager')?'':'none';
+  const s=String(r.estatus||'').trim().toLowerCase();
+  const hasIng=String(r.authIngNombre||'').trim()!=='';
+  const hasMgr=String(r.authMgrNombre||'').trim()!=='';
+  const managerNeedsApproval=
+    rol==='manager'&&!hasMgr&&(
+      s==='pendiente de manager'||s==='pendiente manager'||
+      (s.includes('manager')&&s.includes('pendiente'))||
+      hasIng
+    );
 
-  // El técnico solo puede asignarse después de aprobación del Manager y únicamente por Ingeniería.
-  const puedeAsignar = (rol==='ingeniero' || hasAdminPrivilege()) &&
-    (r.estatus==='Aprobado por Manager — Pendiente de asignación' || r.estatus==='Asignado a técnico' || r.estatus==='En ejecución');
-  $('sec-asignar-tecnico').style.display = puedeAsignar ? '' : 'none';
+  $('sec-auth-ing').style.display=(rol==='ingeniero'&&r.estatus==='Pendiente de Ingeniería')?'':'none';
+  $('sec-auth-mgr').style.display=managerNeedsApproval?'':'none';
+
+  // Manager has full Facilities control in this panel.
+  const puedeAsignar=(rol==='manager'||rol==='ingeniero'||hasAdminPrivilege()) &&
+    (rol==='manager'||r.estatus==='Aprobado por Manager — Pendiente de asignación'||r.estatus==='Asignado a técnico'||r.estatus==='En ejecución');
+  $('sec-asignar-tecnico').style.display=puedeAsignar?'':'none';
 
   $('ms-tecnico').innerHTML='<option value="">— '+uiText('Sin asignar')+' —</option>'+
     TECNICOS.map(t=>`<option value="${t}" ${r.tecnico===t?'selected':''}>${t}</option>`).join('');
 
-  // Estatus manual
   $('ms-estatus').innerHTML='<option value="">— '+uiText('Sin cambio')+' —</option>'+
-    ESTATUS_MANUAL.map(s=>`<option value="${s}">${statusLabel(s)}</option>`).join('');
+    ESTATUS_MANUAL.map(st=>`<option value="${st}">${statusLabel(st)}</option>`).join('');
 
   $('ms-ing-comentario').value='';
   $('ms-mgr-comentario').value='';
   $('ms-comment').value='';
 
-  // Historial
   renderHistorial(r);
   $('modal-sol').style.display='flex';
+  if(rol==='manager')applyLanguage($('modal-sol'));
 }
 
 
@@ -4433,7 +4441,7 @@ async function authAction(action) {
     const res=await api({action:'updateRequest',token:SESSION.token,id:CUR_SOL.id,authAction:action,comentario});
     if(res.success){
       if(action==='ing_autoriza') toast(LANG==='en'?'Approved by Engineering. Status: Pending Manager Approval.':'Aprobado por Ingeniería. Estatus: Pendiente de Manager.');
-      else toast('Actualizado correctamente');
+      else toast(LANG==='en'?'Updated successfully':'Actualizado correctamente');
       closeModal('modal-sol');
       await loadSolicitudes();
     }
@@ -4469,30 +4477,36 @@ async function saveComment() {
 
 
 function configureCompraWorkflowUI(r) {
-  const rol = SESSION?.user?.rol || '';
-  const authWrap = $('mc-auth-wrap');
-  const statusWrap = $('mc-status-wrap');
-  const saveBtn = $('btn-mc-save');
+  const rol=SESSION?.user?.rol||'';
+  const authWrap=$('mc-auth-wrap'),statusWrap=$('mc-status-wrap'),saveBtn=$('btn-mc-save');
+  authWrap.style.display='none';statusWrap.style.display='none';saveBtn.style.display='none';
 
-  authWrap.style.display='none';
-  statusWrap.style.display='none';
-  saveBtn.style.display='none';
+  const s=String(r.estatus||'').trim().toLowerCase();
+  const hasIng=String(r.authIngNombre||'').trim()!=='';
+  const hasMgr=String(r.authMgrNombre||'').trim()!=='';
+  const managerNeedsApproval=rol==='manager'&&!hasMgr&&(
+    s==='pendiente de manager'||s==='pendiente manager'||
+    (s.includes('manager')&&s.includes('pendiente'))||hasIng
+  );
 
-  if (rol==='ingeniero' && r.estatus==='Pendiente de Ingeniería') {
+  if(rol==='ingeniero'&&r.estatus==='Pendiente de Ingeniería'){
     authWrap.style.display='';
-    $('mc-auth-title').textContent='Primer filtro — Autorización de Ingeniería';
+    $('mc-auth-title').textContent=LANG==='en'?'First filter — Engineering approval':'Primer filtro — Autorización de Ingeniería';
     $('mc-auth-ok').onclick=()=>compraAuthAction('ing_aprueba');
     $('mc-auth-reject').onclick=()=>compraAuthAction('ing_rechaza');
-  } else if (rol==='manager' && r.estatus==='Pendiente de Manager') {
+  }else if(managerNeedsApproval){
     authWrap.style.display='';
-    $('mc-auth-title').textContent='Segundo filtro — Autorización de Manager';
+    $('mc-auth-title').textContent=LANG==='en'?'Second filter — Manager approval':'Segundo filtro — Autorización de Manager';
     $('mc-auth-ok').onclick=()=>compraAuthAction('mgr_aprueba');
     $('mc-auth-reject').onclick=()=>compraAuthAction('mgr_rechaza');
-  } else if (rol==='compras') {
+  }else if(rol==='manager'){
+    // Manager can still review/update a purchase after approval.
     statusWrap.style.display='';
     saveBtn.style.display='';
-    const permitidos = ESTATUS_COMPRA_GESTION;
-    $('mc-estatus').innerHTML=permitidos.map(s=>`<option value="${s}" ${r.estatus===s?'selected':''}>${s}</option>`).join('');
+    $('mc-estatus').innerHTML=ESTATUS_COMPRA_GESTION.map(st=>`<option value="${st}" ${r.estatus===st?'selected':''}>${statusLabel(st)}</option>`).join('');
+  }else if(rol==='compras'){
+    statusWrap.style.display='';saveBtn.style.display='';
+    $('mc-estatus').innerHTML=ESTATUS_COMPRA_GESTION.map(st=>`<option value="${st}" ${r.estatus===st?'selected':''}>${statusLabel(st)}</option>`).join('');
   }
 }
 
@@ -4506,7 +4520,7 @@ async function compraAuthAction(action) {
     const res=await api({action:'updateCompra',token:SESSION.token,id:CUR_COMPRA.id,authAction:action,comentario});
     if(res.success){
       if(action==='ing_aprueba') toast(LANG==='en'?'Approved by Engineering. Status: Pending Manager Approval.':'Aprobado por Ingeniería. Estatus: Pendiente de Manager.','ok');
-      else toast('Solicitud de compra actualizada correctamente','ok');
+      else toast(LANG==='en'?'Purchase request updated successfully':'Solicitud de compra actualizada correctamente','ok');
       closeModal('modal-compra');
       if(SESSION.user.rol==='compras') loadComprasRol(); else loadCompras();
     } else toast(res.error||'No fue posible actualizar la solicitud','err');
@@ -4540,6 +4554,7 @@ function openCompraModal(id) {
 
   renderCompraHistorial(r);
   $('modal-compra').style.display='flex';
+  if(SESSION?.user?.rol==='manager')applyLanguage($('modal-compra'));
 }
 
 function renderCompraHistorial(r) {
